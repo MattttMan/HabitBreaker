@@ -1,0 +1,98 @@
+name: HabitBreaker
+options:
+  bundleIdPrefix: com.habitbreaker
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "15.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: "10.24.0"
+  StripePaymentSheet:
+    url: https://github.com/stripe/stripe-ios
+    from: "23.27.0"
+
+targets:
+
+  HabitBreaker:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: HabitBreaker
+        excludes:
+          - "**/*.md"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.habitbreaker.app
+        INFOPLIST_FILE: HabitBreaker/Info.plist
+        CODE_SIGN_ENTITLEMENTS: HabitBreaker/HabitBreaker.entitlements
+        DEVELOPMENT_TEAM: "YOUR_TEAM_ID"  # Replace with your Apple Developer Team ID
+    entitlements:
+      path: HabitBreaker/HabitBreaker.entitlements
+    dependencies:
+      - package: Firebase
+        product: FirebaseFirestore
+      - package: Firebase
+        product: FirebaseAuth
+      - package: StripePaymentSheet
+        product: StripePaymentSheet
+      - target: HabitBreakerMonitor
+        embed: true
+    capabilities:
+      push-notifications: {}
+      app-groups:
+        groups:
+          - group.com.habitbreaker.app
+      location:
+        always: true
+      background-modes:
+        modes:
+          - location
+    info:
+      path: HabitBreaker/Info.plist
+
+  HabitBreakerMonitor:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: HabitBreakerMonitor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.habitbreaker.app.monitor
+        INFOPLIST_FILE: HabitBreakerMonitor/Info.plist
+        CODE_SIGN_ENTITLEMENTS: HabitBreakerMonitor/HabitBreakerMonitor.entitlements
+        DEVELOPMENT_TEAM: "YOUR_TEAM_ID"  # Replace with your Apple Developer Team ID
+    entitlements:
+      path: HabitBreakerMonitor/HabitBreakerMonitor.entitlements
+    capabilities:
+      app-groups:
+        groups:
+          - group.com.habitbreaker.app
+
+schemes:
+  HabitBreaker:
+    build:
+      targets:
+        HabitBreaker: all
+        HabitBreakerMonitor: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

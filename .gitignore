@@ -1,0 +1,35 @@
+# Xcode
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+*.resolved
+
+# CocoaPods (not used, but just in case)
+Pods/
+
+# macOS
+.DS_Store
+*.swp
+*.swo
+
+# Env files
+.env
+backend/.env
+
+# Firebase (never commit this)
+**/GoogleService-Info.plist
+
+# XcodeGen output
+*.xcodeproj
+
+# Node
+backend/node_modules/
+backend/package-lock.json
