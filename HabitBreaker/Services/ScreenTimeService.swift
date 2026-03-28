@@ -107,7 +107,7 @@ final class ScreenTimeService: NSObject, ObservableObject {
             try activityCenter.startMonitoring(
                 .socialMedia(habitID: habit.id),
                 during: schedule,
-                events: [.limitReached: event]
+                events: [DeviceActivityEvent.Name("threshold"): event]
             )
             print("[ScreenTime] Started social media monitoring for habit: \(habit.id)")
         } catch {
@@ -137,7 +137,7 @@ final class ScreenTimeService: NSObject, ObservableObject {
             try activityCenter.startMonitoring(
                 .lateNight(habitID: habit.id),
                 during: schedule,
-                events: [.intervalDidEnd: event]
+                events: [DeviceActivityEvent.Name("threshold"): event]
             )
             print("[ScreenTime] Started late-night monitoring for habit: \(habit.id)")
         } catch {
@@ -166,7 +166,7 @@ final class ScreenTimeService: NSObject, ObservableObject {
             try activityCenter.startMonitoring(
                 .pornography(habitID: habit.id),
                 during: schedule,
-                events: [.limitReached: event]
+                events: [DeviceActivityEvent.Name("threshold"): event]
             )
             print("[ScreenTime] Started pornography monitoring for habit: \(habit.id)")
         } catch {
@@ -197,7 +197,7 @@ final class ScreenTimeService: NSObject, ObservableObject {
             try activityCenter.startMonitoring(
                 .impulseSpending(habitID: habit.id),
                 during: schedule,
-                events: [.limitReached: event]
+                events: [DeviceActivityEvent.Name("threshold"): event]
             )
             print("[ScreenTime] Started impulse spending monitoring for habit: \(habit.id)")
         } catch {

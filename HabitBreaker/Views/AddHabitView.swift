@@ -68,6 +68,7 @@ struct AddHabitView: View {
                         }
 
                         Button(step < 2 ? "Next" : "Add Habit") {
+                            UIImpactFeedbackGenerator(style: step < 2 ? .light : .heavy).impactOccurred()
                             if step < 2 {
                                 withAnimation { step += 1 }
                             } else {

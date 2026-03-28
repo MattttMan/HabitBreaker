@@ -1,6 +1,5 @@
 import Foundation
 import Combine
-import FirebaseAuth
 
 @MainActor
 final class AppViewModel: ObservableObject {
@@ -11,12 +10,11 @@ final class AppViewModel: ObservableObject {
 
     private let firestore = FirestoreService.shared
     private let payment = PaymentService.shared
-    private let monitor = HabitMonitorService.shared
+    private var statsObserver: NSObjectProtocol?
 
     init() {
         self.hasCompletedOnboarding = UserDefaults.appGroup.bool(forKey: "onboardingComplete")
 
-        // Load cached user
         if let data = UserDefaults.appGroup.data(forKey: "currentUser"),
            let user = try? JSONDecoder().decode(AppUser.self, from: data) {
             self.currentUser = user
@@ -26,6 +24,26 @@ final class AppViewModel: ObservableObject {
         // if let firebaseUser = Auth.auth().currentUser {
         //     Task { await self.fetchUserProfile(id: firebaseUser.uid) }
         // }
+
+        observeBreachStats()
+    }
+
+    // MARK: - Breach Stats Observer
+    // Keeps in-memory AppUser stats in sync whenever HabitMonitorService processes a breach
+
+    private func observeBreachStats() {
+        statsObserver = NotificationCenter.default.addObserver(
+            forName: .habitBreakerStatsDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard var user = self?.currentUser else { return }
+            if let breaches = note.userInfo?["breaches"] as? Int { user.totalBreaches = breaches }
+            if let donated = note.userInfo?["donated"] as? Double { user.totalDonated = donated }
+            if let streak = note.userInfo?["streak"] as? Int { user.currentStreak = streak }
+            self?.currentUser = user
+            self?.persistCurrentUser(user)
+        }
     }
 
     // MARK: - Authentication
@@ -40,7 +58,6 @@ final class AppViewModel: ObservableObject {
         // 3. Auth.auth().signIn(with: credential)
         // 4. Create/fetch user profile in Firestore
 
-        // MOCK: Create demo user
         let mockUser = AppUser(
             id: "demo_\(UUID().uuidString.prefix(8))",
             displayName: "Demo User",
@@ -69,20 +86,16 @@ final class AppViewModel: ObservableObject {
     private func setupNewUser(_ user: AppUser) async {
         var newUser = user
 
-        // Create Stripe customer
         if let customerID = try? await payment.createOrFetchCustomer(email: user.email, userID: user.id) {
             newUser.stripeCustomerID = customerID
         }
 
-        // Save to Firestore
         try? await firestore.createUser(newUser)
 
-        // Cache locally
         UserDefaults.appGroup.set(user.id, forKey: "userID")
+        UserDefaults.appGroup.set(user.displayName, forKey: "displayName")
         UserDefaults.appGroup.set(Date(), forKey: "joinDate")
-        if let data = try? JSONEncoder().encode(newUser) {
-            UserDefaults.appGroup.set(data, forKey: "currentUser")
-        }
+        persistCurrentUser(newUser)
 
         currentUser = newUser
     }
@@ -97,30 +110,51 @@ final class AppViewModel: ObservableObject {
     // MARK: - Profile Updates
 
     func updateDisplayName(_ name: String) async {
-        guard var user = currentUser else { return }
+        guard !name.isEmpty, var user = currentUser else { return }
         user.displayName = name
         currentUser = user
-
-        if let data = try? JSONEncoder().encode(user) {
-            UserDefaults.appGroup.set(data, forKey: "currentUser")
-        }
+        UserDefaults.appGroup.set(name, forKey: "displayName")
+        persistCurrentUser(user)
+        // Sync display name to Firestore so leaderboard shows updated name
+        try? await firestore.createUser(user)
     }
 
     func toggleLeaderboardVisibility() async {
         guard var user = currentUser else { return }
         user.isPublicOnLeaderboard.toggle()
         currentUser = user
+        persistCurrentUser(user)
+    }
+
+    /// Called from PaymentSetupView after Stripe setup succeeds
+    func updatePaymentMethod(hasPaymentMethod: Bool, lastFour: String? = nil) {
+        guard var user = currentUser else { return }
+        user.hasPaymentMethod = hasPaymentMethod
+        currentUser = user
+        persistCurrentUser(user)
     }
 
     // MARK: - Sign Out
 
     func signOut() {
         // TODO: Auth.auth().signOut()
+        if let observer = statsObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
         currentUser = nil
         UserDefaults.appGroup.removeObject(forKey: "currentUser")
         UserDefaults.appGroup.removeObject(forKey: "userID")
+        UserDefaults.appGroup.removeObject(forKey: "displayName")
         UserDefaults.appGroup.set(false, forKey: "onboardingComplete")
         hasCompletedOnboarding = false
         HabitMonitorService.shared.refreshMonitoring(habits: [])
+    }
+
+    // MARK: - Persistence
+
+    private func persistCurrentUser(_ user: AppUser) {
+        if let data = try? JSONEncoder().encode(user) {
+            UserDefaults.appGroup.set(data, forKey: "currentUser")
+        }
     }
 }

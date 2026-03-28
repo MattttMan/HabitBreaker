@@ -126,27 +126,55 @@ final class HabitMonitorService: ObservableObject {
             .filter { $0.paymentStatus == .charged }
             .reduce(0) { $0 + $1.penaltyAmount }
         let streak = calculateCurrentStreak(breaches: allBreaches)
+        let topHabit = Dictionary(grouping: allBreaches, by: { $0.habitType })
+            .max(by: { $0.value.count < $1.value.count })?.key
 
+        // Update user stats in Firestore
         try? await firestore.updateUserStats(
             userID: userID,
             breaches: allBreaches.count,
             donated: totalDonated,
             streak: streak
         )
+
+        // Update leaderboard entry
+        let displayName = UserDefaults.appGroup.string(forKey: "displayName") ?? "Anonymous"
+        try? await firestore.updateLeaderboardEntry(
+            userID: userID,
+            donated: totalDonated,
+            breaches: allBreaches.count,
+            habitType: topHabit,
+            streak: streak,
+            displayName: displayName
+        )
+
+        // Notify AppViewModel to refresh in-memory user stats
+        NotificationCenter.default.post(
+            name: .habitBreakerStatsDidChange,
+            object: nil,
+            userInfo: ["breaches": allBreaches.count, "donated": totalDonated, "streak": streak]
+        )
     }
 
     func calculateCurrentStreak(breaches: [Breach]) -> Int {
         guard !breaches.isEmpty else {
-            // No breaches ever — use join date
             if let joinDate = UserDefaults.appGroup.object(forKey: "joinDate") as? Date {
                 return Calendar.current.dateComponents([.day], from: joinDate, to: Date()).day ?? 0
             }
             return 0
         }
-
-        let lastBreach = breaches.sorted { $0.detectedAt > $1.detectedAt }.first!
+        // Bug fix: was force-unwrapping first! — use guard instead
+        guard let lastBreach = breaches.sorted(by: { $0.detectedAt > $1.detectedAt }).first else {
+            return 0
+        }
         return Calendar.current.dateComponents([.day], from: lastBreach.detectedAt, to: Date()).day ?? 0
     }
+}
+
+// MARK: - Notification Names
+
+extension Notification.Name {
+    static let habitBreakerStatsDidChange = Notification.Name("habitBreakerStatsDidChange")
 }
 
 // MARK: - UserDefaults App Group

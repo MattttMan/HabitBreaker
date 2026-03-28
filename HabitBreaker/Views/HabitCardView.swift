@@ -41,7 +41,10 @@ struct HabitCardView: View {
 
                     Toggle("", isOn: .init(
                         get: { habit.isActive },
-                        set: { _ in Task { await habitsVM.toggleHabit(habit) } }
+                        set: { _ in
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            Task { await habitsVM.toggleHabit(habit) }
+                        }
                     ))
                     .labelsHidden()
                     .tint(.red)

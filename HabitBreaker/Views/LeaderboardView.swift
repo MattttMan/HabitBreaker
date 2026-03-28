@@ -23,11 +23,25 @@ struct LeaderboardView: View {
                         vm.applyFilter(new)
                     }
 
-                    if vm.isLoading {
+                    if vm.isLoading && vm.entries.isEmpty {
                         Spacer()
                         ProgressView()
                             .tint(.red)
                             .scaleEffect(1.5)
+                        Spacer()
+                    } else if vm.entries.isEmpty {
+                        Spacer()
+                        VStack(spacing: 16) {
+                            Image(systemName: "chart.bar.fill")
+                                .font(.system(size: 48))
+                                .foregroundColor(.gray.opacity(0.3))
+                            Text("No entries yet")
+                                .font(.headline)
+                                .foregroundColor(.gray)
+                            Text("Break a habit to appear here")
+                                .font(.subheadline)
+                                .foregroundColor(.gray.opacity(0.6))
+                        }
                         Spacer()
                     } else {
                         ScrollView {
@@ -61,7 +75,7 @@ struct LeaderboardView: View {
                                             .font(.subheadline.bold())
                                             .foregroundColor(.red)
                                         Spacer()
-                                        Text("Keep going! 💪")
+                                        Text("Keep going!")
                                             .font(.caption)
                                             .foregroundColor(.gray)
                                     }
@@ -71,6 +85,7 @@ struct LeaderboardView: View {
                             }
                             .padding(.bottom, 32)
                         }
+                        .refreshable { await vm.fetch() }
                     }
                 }
             }

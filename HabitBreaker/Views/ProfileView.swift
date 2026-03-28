@@ -310,9 +310,8 @@ struct PaymentSetupView: View {
                                 )) ?? false
                                 isLoading = false
                                 if success {
-                                    var user = appViewModel.currentUser!
-                                    user.hasPaymentMethod = true
-                                    // appViewModel.currentUser = user
+                                    // Fix: actually update and persist the user state
+                                    appViewModel.updatePaymentMethod(hasPaymentMethod: true)
                                     isSuccess = true
                                 }
                             }

@@ -96,7 +96,8 @@ final class PaymentService: ObservableObject {
     // MARK: - Private Helpers
 
     private func post(_ url: String, body: [String: Any]) async throws -> [String: Any] {
-        var request = URLRequest(url: URL(string: url)!)
+        guard let parsedURL = URL(string: url) else { throw PaymentError.networkError }
+        var request = URLRequest(url: parsedURL)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)

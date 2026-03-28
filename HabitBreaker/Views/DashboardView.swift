@@ -3,13 +3,22 @@ import SwiftUI
 struct DashboardView: View {
     @EnvironmentObject var appViewModel: AppViewModel
     @StateObject private var habitsVM = HabitsViewModel()
+    @StateObject private var screenTime = ScreenTimeService.shared
     @State private var showAddHabit = false
     @State private var selectedBreach: Breach?
+    @State private var showSimulateBreach = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
+                    // Screen Time permission banner (if not authorized)
+                    if screenTime.authorizationStatus != .authorized && !habitsVM.habits.isEmpty {
+                        PermissionBanner {
+                            Task { await screenTime.requestAuthorization() }
+                        }
+                    }
+
                     // Stats Header
                     StatsHeaderView(
                         totalDonated: habitsVM.totalDonated,
@@ -43,6 +52,15 @@ struct DashboardView: View {
                             }
                         }
                     }
+
+                    // Debug: Simulate Breach (only in DEBUG builds)
+                    #if DEBUG
+                    if !habitsVM.habits.isEmpty {
+                        SimulateBreachButton(habits: habitsVM.habits) {
+                            habitsVM.loadLocalData()
+                        }
+                    }
+                    #endif
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -64,6 +82,7 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $showAddHabit) {
                 AddHabitView(habitsVM: habitsVM)
+                    .onDisappear { habitsVM.loadLocalData() }
             }
             .sheet(item: $selectedBreach) { breach in
                 BreachDetailView(breach: breach)
@@ -76,8 +95,121 @@ struct DashboardView: View {
                 Task { await habitsVM.fetchFromFirestore(userID: userID) }
             }
         }
+        // Refresh stats whenever a breach is processed
+        .onReceive(NotificationCenter.default.publisher(for: .habitBreakerStatsDidChange)) { _ in
+            habitsVM.loadLocalData()
+        }
     }
 }
+
+// MARK: - Permission Banner
+
+struct PermissionBanner: View {
+    let onGrant: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.shield.fill")
+                .foregroundColor(.orange)
+                .font(.title2)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Screen Time access needed")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                Text("Required to detect habit breaches automatically")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+            }
+
+            Spacer()
+
+            Button("Grant", action: onGrant)
+                .font(.caption.bold())
+                .foregroundColor(.black)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.orange)
+                .cornerRadius(8)
+        }
+        .padding(14)
+        .background(Color.orange.opacity(0.12))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.orange.opacity(0.3), lineWidth: 1))
+        .cornerRadius(14)
+    }
+}
+
+// MARK: - Simulate Breach (DEBUG only)
+
+#if DEBUG
+struct SimulateBreachButton: View {
+    let habits: [Habit]
+    let onComplete: () -> Void
+    @State private var isSimulating = false
+    @State private var showPicker = false
+    @State private var selectedHabit: Habit?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Button {
+                showPicker = true
+            } label: {
+                HStack {
+                    Image(systemName: "bolt.fill")
+                    Text("Simulate Breach")
+                }
+                .font(.subheadline.bold())
+                .foregroundColor(.orange)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(Color.orange.opacity(0.12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.3)))
+                .cornerRadius(12)
+            }
+
+            Text("DEBUG BUILD ONLY")
+                .font(.caption2)
+                .foregroundColor(.gray.opacity(0.5))
+        }
+        .confirmationDialog("Simulate which habit breach?", isPresented: $showPicker, titleVisibility: .visible) {
+            ForEach(habits) { habit in
+                Button(habit.type.displayName) {
+                    simulate(habit: habit)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .overlay {
+            if isSimulating {
+                ZStack {
+                    Color.black.opacity(0.6)
+                    VStack(spacing: 12) {
+                        ProgressView().tint(.orange)
+                        Text("Simulating breach…").foregroundColor(.white).font(.caption)
+                    }
+                    .padding(24)
+                    .background(Color.white.opacity(0.1))
+                    .cornerRadius(16)
+                }
+            }
+        }
+    }
+
+    private func simulate(habit: Habit) {
+        isSimulating = true
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        Task {
+            await HabitMonitorService.shared.handleBreach(
+                habitID: habit.id,
+                habitType: habit.type
+            )
+            isSimulating = false
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            onComplete()
+        }
+    }
+}
+#endif
 
 // MARK: - Stats Header
 
