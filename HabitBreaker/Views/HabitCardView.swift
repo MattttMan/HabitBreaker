@@ -1,5 +1,7 @@
 import SwiftUI
 
+// MARK: - Habit Card
+
 struct HabitCardView: View {
     let habit: Habit
     @ObservedObject var habitsVM: HabitsViewModel
@@ -8,127 +10,112 @@ struct HabitCardView: View {
     private var org: Organization? {
         Organization.presets.first { $0.id == habit.organizationID }
     }
-
     private var stats: (breaches: Int, donated: Double) {
         habitsVM.stats(for: habit.type)
     }
+    private var color: Color { DS.habitColor(habit.type) }
 
     var body: some View {
         Button { showDetail = true } label: {
-            VStack(spacing: 0) {
-                // Header
-                HStack(spacing: 14) {
-                    ZStack {
-                        Circle()
-                            .fill(Color(hex: habit.type.color).opacity(0.18))
-                            .frame(width: 52, height: 52)
+            HStack(spacing: 0) {
+                // Left color stripe
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(habit.isActive ? color : DS.textTertiary)
+                    .frame(width: 3)
+                    .padding(.vertical, DS.s12)
+                    .padding(.leading, DS.s12)
+
+                VStack(spacing: 0) {
+                    // Top row: icon + name + toggle
+                    HStack(spacing: DS.s12) {
                         Image(systemName: habit.type.systemImage)
-                            .font(.title2)
-                            .foregroundColor(Color(hex: habit.type.color))
-                    }
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(habit.isActive ? color : DS.textTertiary)
+                            .frame(width: 22)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(habit.type.displayName)
-                            .font(.headline)
-                            .foregroundColor(.white)
-                        Text(habit.type.description)
-                            .font(.caption)
-                            .foregroundColor(.gray)
-                            .lineLimit(1)
-                    }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(habit.type.displayName)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(habit.isActive ? DS.textPrimary : DS.textSecondary)
+                                .lineLimit(1)
 
-                    Spacer()
-
-                    Toggle("", isOn: .init(
-                        get: { habit.isActive },
-                        set: { _ in
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            Task { await habitsVM.toggleHabit(habit) }
+                            if let orgName = org?.name {
+                                Text("→ \(orgName)")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(DS.textTertiary)
+                                    .lineLimit(1)
+                            }
                         }
-                    ))
-                    .labelsHidden()
-                    .tint(.red)
-                }
 
-                Divider()
-                    .background(Color.white.opacity(0.1))
-                    .padding(.vertical, 12)
+                        Spacer()
 
-                // Stats Row
-                HStack {
-                    HabitStat(
-                        icon: "exclamationmark.triangle.fill",
-                        value: "\(stats.breaches)",
-                        label: "Breaches",
-                        color: .orange
-                    )
-                    Spacer()
-                    HabitStat(
-                        icon: "dollarsign.circle.fill",
-                        value: "$\(String(format: "%.0f", stats.donated))",
-                        label: "Donated",
-                        color: .red
-                    )
-                    Spacer()
-                    HabitStat(
-                        icon: "building.columns.fill",
-                        value: org?.name.truncated(10) ?? "—",
-                        label: "To",
-                        color: .purple
-                    )
-                    Spacer()
-                    HabitStat(
-                        icon: "minus.circle.fill",
-                        value: "$\(String(format: "%.0f", habit.penaltyAmount))",
-                        label: "Per breach",
-                        color: .gray
-                    )
+                        Toggle("", isOn: .init(
+                            get: { habit.isActive },
+                            set: { _ in
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                Task { await habitsVM.toggleHabit(habit) }
+                            }
+                        ))
+                        .labelsHidden()
+                        .tint(DS.blue)
+                        .scaleEffect(0.85)
+                    }
+                    .padding(.horizontal, DS.s12)
+                    .padding(.top, DS.s12)
+
+                    // Divider
+                    HairlineDivider()
+                        .padding(.horizontal, DS.s12)
+                        .padding(.top, DS.s12)
+
+                    // Bottom stats row — 3 metrics, no truncation issues
+                    HStack(spacing: 0) {
+                        MiniStat(value: "\(stats.breaches)", label: "Breaches")
+                        Rectangle().fill(DS.border).frame(width: 1, height: 24)
+                        MiniStat(value: "$\(String(format: "%.0f", stats.donated))", label: "Donated")
+                        Rectangle().fill(DS.border).frame(width: 1, height: 24)
+                        MiniStat(value: "$\(String(format: "%.0f", habit.penaltyAmount))", label: "Per breach")
+                    }
+                    .padding(.vertical, DS.s12)
+                    .padding(.horizontal, DS.s8)
                 }
             }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 18)
-                    .fill(Color.white.opacity(0.06))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18)
-                            .stroke(
-                                habit.isActive
-                                    ? Color(hex: habit.type.color).opacity(0.3)
-                                    : Color.clear,
-                                lineWidth: 1
-                            )
-                    )
-            )
         }
+        .background(DS.surface)
+        .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.rLg)
+                .stroke(DS.border, lineWidth: 1)
+        )
         .sheet(isPresented: $showDetail) {
             HabitDetailView(habit: habit, habitsVM: habitsVM)
+                .presentationBackground(DS.bg)
         }
     }
 }
 
-struct HabitStat: View {
-    let icon: String
+// MARK: - Mini Stat (inside card bottom row)
+
+struct MiniStat: View {
     let value: String
     let label: String
-    let color: Color
 
     var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.caption)
-                .foregroundColor(color)
+        VStack(spacing: 2) {
             Text(value)
-                .font(.caption.bold())
-                .foregroundColor(.white)
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .foregroundColor(DS.textPrimary)
+                .monospacedDigit()
                 .lineLimit(1)
             Text(label)
-                .font(.caption2)
-                .foregroundColor(.gray)
+                .font(.system(size: 10))
+                .foregroundColor(DS.textTertiary)
         }
+        .frame(maxWidth: .infinity)
     }
 }
 
-// MARK: - Habit Detail View
+// MARK: - Habit Detail Sheet
 
 struct HabitDetailView: View {
     let habit: Habit
@@ -138,6 +125,10 @@ struct HabitDetailView: View {
     @State private var penaltyAmount: Double
     @State private var isActive: Bool
 
+    private var org: Organization? {
+        Organization.presets.first { $0.id == habit.organizationID }
+    }
+
     init(habit: Habit, habitsVM: HabitsViewModel) {
         self.habit = habit
         self.habitsVM = habitsVM
@@ -145,89 +136,92 @@ struct HabitDetailView: View {
         _isActive = State(initialValue: habit.isActive)
     }
 
-    private var org: Organization? {
-        Organization.presets.first { $0.id == habit.organizationID }
-    }
-
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                DS.bg.ignoresSafeArea()
 
-                ScrollView {
-                    VStack(spacing: 20) {
-                        // Icon
-                        ZStack {
-                            Circle()
-                                .fill(Color(hex: habit.type.color).opacity(0.18))
-                                .frame(width: 80, height: 80)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: DS.s24) {
+
+                        // Header
+                        HStack(spacing: DS.s12) {
                             Image(systemName: habit.type.systemImage)
-                                .font(.system(size: 36))
-                                .foregroundColor(Color(hex: habit.type.color))
+                                .font(.system(size: 22, weight: .medium))
+                                .foregroundColor(DS.habitColor(habit.type))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(habit.type.displayName)
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundColor(DS.textPrimary)
+                                Text(habit.type.description)
+                                    .font(.system(size: 13))
+                                    .foregroundColor(DS.textSecondary)
+                            }
+                            Spacer()
                         }
-                        .padding(.top, 16)
-
-                        Text(habit.type.displayName)
-                            .font(.title2.bold())
-                            .foregroundColor(.white)
+                        .padding(DS.s16)
+                        .background(DS.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+                        .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
 
                         // Settings
-                        VStack(spacing: 1) {
-                            SettingRow {
-                                Text("Status")
-                                    .foregroundColor(.white)
-                                Spacer()
-                                Toggle("", isOn: $isActive)
-                                    .tint(.red)
-                                    .labelsHidden()
-                            }
-
-                            SettingRow {
-                                Text("Penalty per breach")
-                                    .foregroundColor(.white)
-                                Spacer()
-                                Text("$\(String(format: "%.2f", penaltyAmount))")
-                                    .foregroundColor(.red)
-                                    .bold()
-                            }
-
-                            if let org {
-                                SettingRow {
-                                    Text("Donating to")
-                                        .foregroundColor(.white)
+                        SurfaceCard {
+                            VStack(spacing: 0) {
+                                HStack {
+                                    Text("Active")
+                                        .font(.system(size: 15))
+                                        .foregroundColor(DS.textPrimary)
                                     Spacer()
-                                    Text(org.name)
-                                        .foregroundColor(.gray)
+                                    Toggle("", isOn: $isActive)
+                                        .labelsHidden()
+                                        .tint(DS.blue)
+                                }
+                                .padding(DS.s16)
+                                HairlineDivider()
+                                HStack {
+                                    Text("Organization")
+                                        .font(.system(size: 15))
+                                        .foregroundColor(DS.textPrimary)
+                                    Spacer()
+                                    Text(org?.name ?? "—")
+                                        .font(.system(size: 15))
+                                        .foregroundColor(DS.textSecondary)
                                         .lineLimit(1)
                                 }
+                                .padding(DS.s16)
                             }
                         }
-                        .background(Color.white.opacity(0.05))
-                        .cornerRadius(16)
 
-                        // Penalty Slider
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Adjust Penalty")
-                                .font(.headline)
-                                .foregroundColor(.white)
+                        // Penalty slider
+                        VStack(alignment: .leading, spacing: DS.s16) {
+                            HStack {
+                                Text("Penalty per breach")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundColor(DS.textPrimary)
+                                Spacer()
+                                Text("$\(String(format: "%.0f", penaltyAmount))")
+                                    .font(.system(size: 15, weight: .bold, design: .monospaced))
+                                    .foregroundColor(DS.accent)
+                                    .monospacedDigit()
+                            }
+
+                            Slider(value: $penaltyAmount, in: 1...500, step: 1)
+                                .tint(DS.blue)
 
                             HStack {
-                                Text("$1")
-                                    .foregroundColor(.gray)
-                                    .font(.caption)
-                                Slider(value: $penaltyAmount, in: 1...500, step: 1)
-                                    .tint(.red)
-                                Text("$500")
-                                    .foregroundColor(.gray)
-                                    .font(.caption)
+                                Text("$1").foregroundColor(DS.textTertiary)
+                                Spacer()
+                                Text("$500").foregroundColor(DS.textTertiary)
                             }
+                            .font(.system(size: 12))
                         }
-                        .padding()
-                        .background(Color.white.opacity(0.05))
-                        .cornerRadius(16)
+                        .padding(DS.s16)
+                        .background(DS.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+                        .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
 
-                        // Save Button
-                        Button {
+                        // Save
+                        PrimaryButton(title: "Save Changes") {
                             Task {
                                 var updated = habit
                                 updated.penaltyAmount = penaltyAmount
@@ -235,66 +229,36 @@ struct HabitDetailView: View {
                                 await habitsVM.updateHabit(updated)
                                 dismiss()
                             }
-                        } label: {
-                            Text("Save Changes")
-                                .font(.headline)
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 52)
-                                .background(Color.red)
-                                .cornerRadius(14)
                         }
 
-                        // Delete Button
-                        Button(role: .destructive) {
+                        // Remove
+                        Button("Remove Habit", role: .destructive) {
                             showDeleteAlert = true
-                        } label: {
-                            Text("Remove Habit")
-                                .font(.subheadline)
-                                .foregroundColor(.red.opacity(0.7))
                         }
-                        .padding(.bottom, 32)
+                        .font(.system(size: 14))
+                        .foregroundColor(DS.textSecondary)
+                        .padding(.bottom, DS.s32)
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.s16)
+                    .padding(.top, DS.s16)
                 }
             }
             .navigationTitle("Habit Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                        .foregroundColor(.red)
+                    Button("Done") { dismiss() }.foregroundColor(DS.blue)
                 }
             }
             .alert("Remove Habit?", isPresented: $showDeleteAlert) {
                 Button("Remove", role: .destructive) {
-                    Task {
-                        await habitsVM.deleteHabit(habit)
-                        dismiss()
-                    }
+                    Task { await habitsVM.deleteHabit(habit); dismiss() }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This will stop monitoring \(habit.type.displayName). Your breach history will be kept.")
+                Text("Monitoring will stop. Breach history is kept.")
             }
         }
     }
 }
 
-struct SettingRow<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        HStack {
-            content
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-    }
-}
-
-extension String {
-    func truncated(_ maxLength: Int) -> String {
-        count > maxLength ? String(prefix(maxLength)) + "…" : self
-    }
-}

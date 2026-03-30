@@ -13,81 +13,60 @@ struct AddHabitView: View {
     @State private var showAppPicker = false
     @State private var activitySelection = FamilyActivitySelection()
     @State private var isAdding = false
-    @State private var step = 0 // 0: type, 1: config, 2: org
+    @State private var step = 0
+
+    private let penaltyPresets: [Double] = [5, 10, 25, 50, 100]
 
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                DS.bg.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    // Progress
-                    HStack(spacing: 6) {
-                        ForEach(0..<3) { i in
-                            Capsule()
-                                .fill(i <= step ? Color.red : Color.gray.opacity(0.3))
-                                .frame(height: 4)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 20)
+                    // Step indicator
+                    StepIndicator(current: step, total: 3)
+                        .padding(.horizontal, DS.s16)
+                        .padding(.vertical, DS.s16)
 
-                    // Steps
-                    Group {
-                        if step == 0 {
-                            HabitTypeStep(selectedType: $selectedType)
-                        } else if step == 1, let type = selectedType {
-                            HabitConfigStep(
-                                type: type,
-                                penaltyAmount: $penaltyAmount,
-                                dailyLimitMinutes: $dailyLimitMinutes,
-                                bedtime: $bedtime,
-                                showAppPicker: $showAppPicker,
-                                activitySelection: $activitySelection
-                            )
-                        } else if step == 2 {
-                            OrganizationStep(selectedOrgID: $selectedOrgID)
+                    HairlineDivider()
+
+                    // Content
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: DS.s24) {
+                            // Step header
+                            Text(stepSubtitle)
+                                .font(.system(size: 24, weight: .bold))
+                                .foregroundColor(DS.textPrimary)
+                                .padding(.horizontal, DS.s16)
+                                .padding(.top, DS.s24)
+
+                            if step == 0 { HabitTypeStep(selectedType: $selectedType) }
+                            if step == 1, let type = selectedType { HabitConfigStep(type: type, penaltyAmount: $penaltyAmount, dailyLimitMinutes: $dailyLimitMinutes, bedtime: $bedtime, showAppPicker: $showAppPicker, activitySelection: $activitySelection, presets: penaltyPresets) }
+                            if step == 2 { OrganizationStep(selectedOrgID: $selectedOrgID) }
                         }
+                        .padding(.bottom, DS.s32)
                     }
 
-                    Spacer()
-
-                    // Nav buttons
-                    HStack(spacing: 12) {
-                        if step > 0 {
-                            Button("Back") {
-                                withAnimation { step -= 1 }
+                    // Navigation footer
+                    VStack(spacing: DS.s12) {
+                        HairlineDivider()
+                        HStack(spacing: DS.s12) {
+                            if step > 0 {
+                                GhostButton(title: "Back") {
+                                    withAnimation { step -= 1 }
+                                }
                             }
-                            .font(.headline)
-                            .foregroundColor(.gray)
-                            .frame(height: 52)
-                            .frame(maxWidth: .infinity)
-                            .background(Color.white.opacity(0.08))
-                            .cornerRadius(14)
-                        }
-
-                        Button(step < 2 ? "Next" : "Add Habit") {
-                            UIImpactFeedbackGenerator(style: step < 2 ? .light : .heavy).impactOccurred()
-                            if step < 2 {
-                                withAnimation { step += 1 }
-                            } else {
-                                addHabit()
+                            PrimaryButton(title: step < 2 ? "Continue" : "Add Habit", isLoading: isAdding) {
+                                UIImpactFeedbackGenerator(style: step < 2 ? .light : .heavy).impactOccurred()
+                                if step < 2 { withAnimation { step += 1 } }
+                                else { addHabit() }
                             }
                         }
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .frame(height: 52)
-                        .frame(maxWidth: .infinity)
-                        .background(canProceed ? Color.red : Color.gray.opacity(0.3))
-                        .cornerRadius(14)
-                        .disabled(!canProceed || isAdding)
-                        .overlay {
-                            if isAdding { ProgressView().tint(.white) }
-                        }
+                        .padding(.horizontal, DS.s16)
+                        .padding(.bottom, DS.s32)
+                        .disabled(!canProceed)
+                        .opacity(canProceed ? 1 : 0.4)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 32)
                 }
             }
             .navigationTitle(stepTitle)
@@ -95,13 +74,19 @@ struct AddHabitView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
-                        .foregroundColor(.gray)
+                        .foregroundColor(DS.textSecondary)
                 }
             }
             .familyActivityPicker(isPresented: $showAppPicker, selection: $activitySelection)
         }
     }
 
+    private var stepTitle: String {
+        ["Choose Habit", "Set Penalty", "Choose Organization"][step]
+    }
+    private var stepSubtitle: String {
+        ["What do you want to stop?", "How much will you lose?", "Where does the money go?"][step]
+    }
     private var canProceed: Bool {
         switch step {
         case 0: return selectedType != nil
@@ -111,19 +96,9 @@ struct AddHabitView: View {
         }
     }
 
-    private var stepTitle: String {
-        switch step {
-        case 0: return "Choose Habit"
-        case 1: return "Set Penalty"
-        case 2: return "Choose Organization"
-        default: return ""
-        }
-    }
-
     private func addHabit() {
         guard let type = selectedType else { return }
         isAdding = true
-
         Task {
             await habitsVM.addHabit(
                 type: type,
@@ -139,27 +114,38 @@ struct AddHabitView: View {
     }
 }
 
-// MARK: - Step 1: Habit Type Selection
+// MARK: - Step Indicator
+
+struct StepIndicator: View {
+    let current: Int
+    let total: Int
+
+    var body: some View {
+        HStack(spacing: DS.s8) {
+            ForEach(0..<total, id: \.self) { i in
+                Capsule()
+                    .fill(i <= current ? DS.blue : DS.border)
+                    .frame(height: 3)
+                    .animation(.easeInOut(duration: 0.25), value: current)
+            }
+        }
+    }
+}
+
+// MARK: - Step 1: Choose Habit
 
 struct HabitTypeStep: View {
     @Binding var selectedType: HabitType?
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                Text("What habit do you want to break?")
-                    .font(.title3.bold())
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.bottom, 8)
-
-                ForEach(HabitType.allCases) { type in
-                    HabitTypeRow(type: type, isSelected: selectedType == type) {
-                        selectedType = type
-                    }
+        VStack(spacing: DS.s8) {
+            ForEach(HabitType.allCases) { type in
+                HabitTypeRow(type: type, isSelected: selectedType == type) {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    selectedType = type
                 }
+                .padding(.horizontal, DS.s16)
             }
-            .padding(.horizontal, 20)
         }
     }
 }
@@ -171,38 +157,50 @@ struct HabitTypeRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: 16) {
-                Image(systemName: type.systemImage)
-                    .font(.title2)
-                    .foregroundColor(Color(hex: type.color))
-                    .frame(width: 50, height: 50)
-                    .background(Color(hex: type.color).opacity(0.15))
-                    .cornerRadius(14)
+            HStack(spacing: DS.s14) {
+                // Left color stripe + icon
+                HStack(spacing: DS.s10) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(DS.habitColor(type))
+                        .frame(width: 3, height: 36)
 
-                VStack(alignment: .leading, spacing: 4) {
+                    Image(systemName: type.systemImage)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(DS.habitColor(type))
+                        .frame(width: 22)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
                     Text(type.displayName)
-                        .font(.headline)
-                        .foregroundColor(.white)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(DS.textPrimary)
                     Text(type.description)
-                        .font(.caption)
-                        .foregroundColor(.gray)
+                        .font(.system(size: 12))
+                        .foregroundColor(DS.textSecondary)
                         .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer()
 
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundColor(isSelected ? .red : .gray.opacity(0.4))
-                    .font(.title3)
+                ZStack {
+                    Circle()
+                        .fill(isSelected ? DS.blue : DS.surfaceHigh)
+                        .frame(width: 22, height: 22)
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                }
             }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color.white.opacity(isSelected ? 0.1 : 0.05))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(isSelected ? Color.red.opacity(0.5) : Color.clear, lineWidth: 1.5)
-                    )
+            .padding(.horizontal, DS.s14)
+            .padding(.vertical, DS.s14)
+            .background(DS.surface)
+            .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.rLg)
+                    .stroke(isSelected ? DS.blue.opacity(0.5) : DS.border, lineWidth: 1)
             )
         }
     }
@@ -217,111 +215,113 @@ struct HabitConfigStep: View {
     @Binding var bedtime: Date
     @Binding var showAppPicker: Bool
     @Binding var activitySelection: FamilyActivitySelection
-
-    let presets: [Double] = [5, 10, 25, 50, 100]
+    let presets: [Double]
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Text("Set your financial stake")
-                    .font(.title3.bold())
-                    .foregroundColor(.white)
-
-                // Amount presets
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Penalty per breach")
-                        .font(.subheadline)
-                        .foregroundColor(.gray)
-
-                    HStack(spacing: 8) {
-                        ForEach(presets, id: \.self) { preset in
-                            Button("$\(Int(preset))") {
-                                penaltyAmount = preset
-                            }
-                            .font(.subheadline.bold())
-                            .foregroundColor(penaltyAmount == preset ? .white : .gray)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .background(penaltyAmount == preset ? Color.red : Color.white.opacity(0.08))
-                            .cornerRadius(12)
-                        }
-                    }
-
-                    Text("Custom: $\(String(format: "%.0f", penaltyAmount))")
-                        .font(.headline)
-                        .foregroundColor(.red)
-                        .frame(maxWidth: .infinity, alignment: .center)
-
-                    Slider(value: $penaltyAmount, in: 1...500, step: 1)
-                        .tint(.red)
-
-                    HStack {
-                        Text("$1")
-                        Spacer()
-                        Text("$500")
-                    }
-                    .font(.caption)
-                    .foregroundColor(.gray)
-                }
-                .padding(16)
-                .background(Color.white.opacity(0.06))
-                .cornerRadius(16)
-
-                // Type-specific settings
-                if type == .socialMedia || type == .impulseSpending {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text(type == .socialMedia ? "Daily Limit" : "Apps to Monitor")
-                                .font(.subheadline.bold())
-                                .foregroundColor(.white)
-                            Spacer()
-                            Button("Select Apps") {
-                                showAppPicker = true
-                            }
-                            .font(.subheadline)
-                            .foregroundColor(.red)
-                        }
-
-                        if type == .socialMedia {
-                            HStack {
-                                Text("\(Int(dailyLimitMinutes)) min/day")
-                                    .foregroundColor(.white)
-                                    .font(.headline)
-                                Spacer()
-                            }
-                            Slider(value: $dailyLimitMinutes, in: 5...240, step: 5)
-                                .tint(.red)
-                        }
-
-                        if !activitySelection.applicationTokens.isEmpty {
-                            Text("\(activitySelection.applicationTokens.count) apps selected")
-                                .font(.caption)
-                                .foregroundColor(.green)
-                        }
-                    }
-                    .padding(16)
-                    .background(Color.white.opacity(0.06))
-                    .cornerRadius(16)
+        VStack(spacing: DS.s16) {
+            // Penalty presets
+            VStack(alignment: .leading, spacing: DS.s12) {
+                HStack {
+                    Text("Penalty")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(DS.textSecondary)
+                        .textCase(.uppercase)
+                        .tracking(0.5)
+                    Spacer()
+                    Text("$\(String(format: "%.0f", penaltyAmount))")
+                        .font(.system(size: 15, weight: .bold, design: .monospaced))
+                        .foregroundColor(DS.accent)
+                        .monospacedDigit()
                 }
 
-                if type == .lateNightScreen {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Bedtime")
-                            .font(.subheadline.bold())
-                            .foregroundColor(.white)
-
-                        DatePicker("Bedtime", selection: $bedtime, displayedComponents: .hourAndMinute)
-                            .datePickerStyle(.wheel)
-                            .colorScheme(.dark)
-                            .labelsHidden()
+                // Preset buttons
+                HStack(spacing: DS.s8) {
+                    ForEach(presets, id: \.self) { p in
+                        Button("$\(Int(p))") { penaltyAmount = p }
+                            .font(.system(size: 14, weight: penaltyAmount == p ? .bold : .regular))
+                            .foregroundColor(penaltyAmount == p ? DS.bg : DS.textSecondary)
                             .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(penaltyAmount == p ? DS.accent : DS.surfaceHigh)
+                            .cornerRadius(DS.rMd)
+                            .overlay(RoundedRectangle(cornerRadius: DS.rMd).stroke(DS.border, lineWidth: penaltyAmount == p ? 0 : 1))
                     }
-                    .padding(16)
-                    .background(Color.white.opacity(0.06))
-                    .cornerRadius(16)
+                }
+
+                Slider(value: $penaltyAmount, in: 1...500, step: 1)
+                    .tint(DS.blue)
+
+                HStack {
+                    Text("$1").font(.system(size: 11)).foregroundColor(DS.textTertiary)
+                    Spacer()
+                    Text("$500").font(.system(size: 11)).foregroundColor(DS.textTertiary)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(DS.s16)
+            .background(DS.surface)
+            .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+            .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
+            .padding(.horizontal, DS.s16)
+
+            // Type-specific settings
+            if type == .socialMedia || type == .impulseSpending {
+                VStack(alignment: .leading, spacing: DS.s12) {
+                    HStack {
+                        Text(type == .socialMedia ? "Daily limit" : "Apps to monitor")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(DS.textSecondary)
+                            .textCase(.uppercase)
+                            .tracking(0.5)
+                        Spacer()
+                        Button("Select Apps") { showAppPicker = true }
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(DS.accent)
+                    }
+
+                    if type == .socialMedia {
+                        HStack {
+                            Text("\(Int(dailyLimitMinutes)) min/day")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(DS.textPrimary)
+                            Spacer()
+                        }
+                        Slider(value: $dailyLimitMinutes, in: 5...240, step: 5)
+                            .tint(DS.blue)
+                    }
+
+                    if !activitySelection.applicationTokens.isEmpty {
+                        Text("\(activitySelection.applicationTokens.count) app\(activitySelection.applicationTokens.count == 1 ? "" : "s") selected")
+                            .font(.system(size: 13))
+                            .foregroundColor(DS.green)
+                    }
+                }
+                .padding(DS.s16)
+                .background(DS.surface)
+                .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+                .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
+                .padding(.horizontal, DS.s16)
+            }
+
+            if type == .lateNightScreen {
+                VStack(alignment: .leading, spacing: DS.s12) {
+                    Text("Bedtime")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(DS.textSecondary)
+                        .textCase(.uppercase)
+                        .tracking(0.5)
+
+                    DatePicker("", selection: $bedtime, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.wheel)
+                        .colorScheme(.dark)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(DS.s16)
+                .background(DS.surface)
+                .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+                .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
+                .padding(.horizontal, DS.s16)
+            }
         }
     }
 }
@@ -332,24 +332,14 @@ struct OrganizationStep: View {
     @Binding var selectedOrgID: String
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                Text("Who should get your money?")
-                    .font(.title3.bold())
-                    .foregroundColor(.white)
-                Text("Pick an organization you dislike.\nMake losing hurt.")
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-                    .multilineTextAlignment(.center)
-                    .padding(.bottom, 8)
-
-                ForEach(Organization.presets.filter { $0.id != "custom" }) { org in
-                    OrgRow(org: org, isSelected: selectedOrgID == org.id) {
-                        selectedOrgID = org.id
-                    }
+        VStack(spacing: DS.s8) {
+            ForEach(Organization.presets.filter { $0.id != "custom" }) { org in
+                OrgRow(org: org, isSelected: selectedOrgID == org.id) {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    selectedOrgID = org.id
                 }
+                .padding(.horizontal, DS.s16)
             }
-            .padding(.horizontal, 20)
         }
     }
 }
@@ -361,39 +351,44 @@ struct OrgRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: 14) {
+            HStack(spacing: DS.s12) {
                 Image(systemName: org.logoName)
-                    .font(.title3)
-                    .foregroundColor(.purple)
-                    .frame(width: 46, height: 46)
-                    .background(Color.purple.opacity(0.15))
-                    .cornerRadius(12)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(DS.textSecondary)
+                    .frame(width: 22)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(org.name)
-                        .font(.headline)
-                        .foregroundColor(.white)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(DS.textPrimary)
                     Text(org.description)
-                        .font(.caption)
-                        .foregroundColor(.gray)
+                        .font(.system(size: 12))
+                        .foregroundColor(DS.textSecondary)
                         .lineLimit(1)
                 }
 
                 Spacer()
 
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundColor(isSelected ? .red : .gray.opacity(0.4))
-                    .font(.title3)
+                ZStack {
+                    Circle()
+                        .fill(isSelected ? DS.blue : DS.surfaceHigh)
+                        .frame(width: 22, height: 22)
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                }
             }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Color.white.opacity(isSelected ? 0.1 : 0.05))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(isSelected ? Color.red.opacity(0.6) : Color.clear, lineWidth: 1.5)
-                    )
+            .padding(.horizontal, DS.s14)
+            .padding(.vertical, DS.s12)
+            .background(DS.surface)
+            .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.rLg)
+                    .stroke(isSelected ? DS.blue.opacity(0.5) : DS.border, lineWidth: 1)
             )
         }
     }
 }
+

@@ -2,88 +2,88 @@ import SwiftUI
 
 struct LeaderboardView: View {
     @StateObject private var vm = LeaderboardViewModel()
-    @State private var selectedFilter: LeaderboardViewModel.LeaderboardFilter = .totalDonated
+    @State private var filter: LeaderboardViewModel.LeaderboardFilter = .totalDonated
 
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                DS.bg.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    // Filter Picker
-                    Picker("Filter", selection: $selectedFilter) {
-                        ForEach(LeaderboardViewModel.LeaderboardFilter.allCases, id: \.self) { f in
-                            Text(f.rawValue).tag(f)
+                    // Filter pills
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: DS.s8) {
+                            ForEach(LeaderboardViewModel.LeaderboardFilter.allCases, id: \.self) { f in
+                                FilterPill(title: f.rawValue, isActive: filter == f) {
+                                    filter = f
+                                    vm.applyFilter(f)
+                                }
+                            }
                         }
+                        .padding(.horizontal, DS.s16)
+                        .padding(.vertical, DS.s12)
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .onChange(of: selectedFilter) { _, new in
-                        vm.applyFilter(new)
-                    }
+
+                    HairlineDivider()
 
                     if vm.isLoading && vm.entries.isEmpty {
                         Spacer()
-                        ProgressView()
-                            .tint(.red)
-                            .scaleEffect(1.5)
+                        ProgressView().tint(DS.textSecondary)
                         Spacer()
                     } else if vm.entries.isEmpty {
                         Spacer()
-                        VStack(spacing: 16) {
-                            Image(systemName: "chart.bar.fill")
-                                .font(.system(size: 48))
-                                .foregroundColor(.gray.opacity(0.3))
+                        VStack(spacing: DS.s12) {
+                            Image(systemName: "trophy")
+                                .font(.system(size: 36, weight: .light))
+                                .foregroundColor(DS.textTertiary)
                             Text("No entries yet")
-                                .font(.headline)
-                                .foregroundColor(.gray)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(DS.textSecondary)
                             Text("Break a habit to appear here")
-                                .font(.subheadline)
-                                .foregroundColor(.gray.opacity(0.6))
+                                .font(.system(size: 14))
+                                .foregroundColor(DS.textTertiary)
                         }
                         Spacer()
                     } else {
-                        ScrollView {
-                            LazyVStack(spacing: 10) {
-                                // Top 3 podium
-                                if vm.entries.count >= 3 {
-                                    PodiumView(
-                                        first: vm.entries[0],
-                                        second: vm.entries[1],
-                                        third: vm.entries[2],
-                                        filter: selectedFilter
-                                    )
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 8)
-                                }
+                        ScrollView(showsIndicators: false) {
+                            // Header stats bar
+                            if let top = vm.entries.first {
+                                TopDonorBanner(entry: top, filter: filter)
+                                    .padding(.horizontal, DS.s16)
+                                    .padding(.top, DS.s16)
+                                    .padding(.bottom, DS.s8)
+                            }
 
-                                // Rest of leaderboard
-                                ForEach(vm.entries.dropFirst(3)) { entry in
-                                    LeaderboardRowView(entry: entry, filter: selectedFilter)
-                                        .padding(.horizontal, 16)
-                                }
-
-                                // User's rank
-                                if let rank = vm.userRank {
-                                    Divider()
-                                        .background(Color.white.opacity(0.1))
-                                        .padding(.horizontal, 16)
-
-                                    HStack {
-                                        Text("Your rank: #\(rank)")
-                                            .font(.subheadline.bold())
-                                            .foregroundColor(.red)
-                                        Spacer()
-                                        Text("Keep going!")
-                                            .font(.caption)
-                                            .foregroundColor(.gray)
+                            // Ranked list
+                            VStack(spacing: 0) {
+                                ForEach(Array(vm.entries.enumerated()), id: \.element.id) { index, entry in
+                                    LeaderboardRowView(entry: entry, filter: filter, isCurrentUser: entry.id == UserDefaults.appGroup.string(forKey: "userID"))
+                                    if index < vm.entries.count - 1 {
+                                        HairlineDivider().padding(.horizontal, DS.s16)
                                     }
-                                    .padding(.horizontal, 20)
-                                    .padding(.vertical, 12)
                                 }
                             }
-                            .padding(.bottom, 32)
+                            .background(DS.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+                            .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
+                            .padding(.horizontal, DS.s16)
+
+                            // Your rank footer
+                            if let rank = vm.userRank {
+                                HStack {
+                                    Text("Your rank: #\(rank)")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundColor(DS.blue)
+                                    Spacer()
+                                    Text("Keep going")
+                                        .font(.system(size: 13))
+                                        .foregroundColor(DS.textTertiary)
+                                }
+                                .padding(.horizontal, DS.s16)
+                                .padding(.top, DS.s12)
+                            }
+
+                            Spacer(minLength: DS.s48)
                         }
                         .refreshable { await vm.fetch() }
                     }
@@ -91,14 +91,14 @@ struct LeaderboardView: View {
             }
             .navigationTitle("Leaderboard")
             .navigationBarTitleDisplayMode(.large)
-            .toolbarColorScheme(.dark)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         Task { await vm.fetch() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
-                            .foregroundColor(.red)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(DS.textSecondary)
                     }
                 }
             }
@@ -107,85 +107,76 @@ struct LeaderboardView: View {
     }
 }
 
-// MARK: - Podium
+// MARK: - Filter Pill
 
-struct PodiumView: View {
-    let first: LeaderboardEntry
-    let second: LeaderboardEntry
-    let third: LeaderboardEntry
-    let filter: LeaderboardViewModel.LeaderboardFilter
+struct FilterPill: View {
+    let title: String
+    let isActive: Bool
+    let action: () -> Void
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            PodiumColumn(entry: second, position: 2, height: 80, filter: filter)
-            PodiumColumn(entry: first, position: 1, height: 110, filter: filter)
-            PodiumColumn(entry: third, position: 3, height: 60, filter: filter)
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                .foregroundColor(isActive ? DS.bg : DS.textSecondary)
+                .padding(.horizontal, DS.s14)
+                .padding(.vertical, DS.s8)
+                .background(isActive ? DS.textPrimary : DS.surfaceHigh)
+                .cornerRadius(100)
+                .overlay(
+                    Capsule().stroke(isActive ? Color.clear : DS.border, lineWidth: 1)
+                )
         }
-        .padding(.vertical, 8)
     }
 }
 
-struct PodiumColumn: View {
+// MARK: - Top Donor Banner (replaces podium)
+
+struct TopDonorBanner: View {
     let entry: LeaderboardEntry
-    let position: Int
-    let height: CGFloat
     let filter: LeaderboardViewModel.LeaderboardFilter
 
-    var medal: String {
-        switch position {
-        case 1: return "🥇"
-        case 2: return "🥈"
-        case 3: return "🥉"
-        default: return ""
-        }
-    }
-
-    var value: String {
+    var metric: String {
         switch filter {
-        case .totalDonated: return "$\(String(format: "%.0f", entry.totalDonated))"
-        case .totalBreaches: return "\(entry.totalBreaches)"
-        case .streak: return "\(entry.streak)d"
+        case .totalDonated: return "$\(String(format: "%.0f", entry.totalDonated)) donated"
+        case .totalBreaches: return "\(entry.totalBreaches) breaches"
+        case .streak: return "\(entry.streak)-day streak"
         }
     }
 
     var body: some View {
-        VStack(spacing: 6) {
-            Text(medal)
-                .font(.title2)
+        HStack(spacing: DS.s16) {
+            AvatarView(name: entry.displayName, size: 44)
 
-            AvatarView(name: entry.displayName, size: 46)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: DS.s8) {
+                    Text("#1")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(DS.bg)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(DS.amber)
+                        .cornerRadius(4)
+                    Text(entry.displayName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(DS.textPrimary)
+                }
+                Text(metric)
+                    .font(.system(size: 13))
+                    .foregroundColor(DS.textSecondary)
+            }
 
-            Text(entry.displayName)
-                .font(.caption.bold())
-                .foregroundColor(.white)
-                .lineLimit(1)
+            Spacer()
 
-            Text(value)
-                .font(.caption2)
-                .foregroundColor(.red)
-
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        colors: [podiumColor.opacity(0.7), podiumColor.opacity(0.2)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-                .cornerRadius(8, corners: [.topLeft, .topRight])
+            Text("Top")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(0.5)
+                .foregroundColor(DS.amber)
         }
-        .frame(maxWidth: .infinity)
-    }
-
-    var podiumColor: Color {
-        switch position {
-        case 1: return .yellow
-        case 2: return .gray
-        case 3: return .brown
-        default: return .gray
-        }
+        .padding(DS.s16)
+        .background(DS.surface)
+        .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+        .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.amber.opacity(0.25), lineWidth: 1))
     }
 }
 
@@ -194,88 +185,90 @@ struct PodiumColumn: View {
 struct LeaderboardRowView: View {
     let entry: LeaderboardEntry
     let filter: LeaderboardViewModel.LeaderboardFilter
+    let isCurrentUser: Bool
 
-    var value: String {
+    var metric: String {
         switch filter {
-        case .totalDonated: return "$\(String(format: "%.2f", entry.totalDonated))"
-        case .totalBreaches: return "\(entry.totalBreaches) breaches"
-        case .streak: return "\(entry.streak) days"
+        case .totalDonated: return "$\(String(format: "%.0f", entry.totalDonated))"
+        case .totalBreaches: return "\(entry.totalBreaches)"
+        case .streak: return "\(entry.streak)d"
         }
     }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Text("#\(entry.rank)")
-                .font(.subheadline.bold())
-                .foregroundColor(.gray)
-                .frame(width: 36)
+        HStack(spacing: DS.s12) {
+            Text("\(entry.rank)")
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundColor(DS.textTertiary)
+                .frame(width: 24, alignment: .trailing)
+                .monospacedDigit()
 
-            AvatarView(name: entry.displayName, size: 40)
+            AvatarView(name: entry.displayName, size: 32)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.displayName)
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: DS.s8) {
+                    Text(entry.displayName)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(isCurrentUser ? DS.blue : DS.textPrimary)
+
+                    if isCurrentUser {
+                        Text("YOU")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(0.5)
+                            .foregroundColor(DS.bg)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(DS.blue)
+                            .cornerRadius(3)
+                    }
+                }
 
                 if let habit = entry.topHabit {
-                    HStack(spacing: 4) {
-                        Image(systemName: habit.systemImage)
-                            .font(.caption2)
-                            .foregroundColor(Color(hex: habit.color))
-                        Text(habit.displayName)
-                            .font(.caption2)
-                            .foregroundColor(.gray)
-                    }
+                    Text(habit.displayName)
+                        .font(.system(size: 11))
+                        .foregroundColor(DS.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
             }
 
             Spacer()
 
-            Text(value)
-                .font(.subheadline.bold())
-                .foregroundColor(.red)
+            Text(metric)
+                .font(.system(size: 15, weight: .bold, design: .monospaced))
+                .foregroundColor(DS.textPrimary)
+                .monospacedDigit()
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 14)
-        .background(Color.white.opacity(0.05))
-        .cornerRadius(14)
+        .padding(.horizontal, DS.s16)
+        .padding(.vertical, DS.s14)
+        .background(isCurrentUser ? DS.blue.opacity(0.05) : Color.clear)
     }
 }
 
-// MARK: - Avatar View
+// MARK: - Avatar
 
 struct AvatarView: View {
     let name: String
     let size: CGFloat
 
     var initials: String {
-        name.components(separatedBy: " ")
-            .compactMap { $0.first }
-            .prefix(2)
-            .map(String.init)
-            .joined()
-            .uppercased()
-    }
-
-    var color: Color {
-        let colors: [Color] = [.red, .orange, .blue, .purple, .green, .pink]
-        let index = abs(name.hashValue) % colors.count
-        return colors[index]
+        let words = name.components(separatedBy: " ")
+        let letters = words.compactMap { $0.first }.prefix(2).map(String.init)
+        return letters.joined().uppercased()
     }
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(color.opacity(0.3))
+            Circle().fill(DS.surfaceHigh)
             Text(initials)
-                .font(.system(size: size * 0.35, weight: .bold))
-                .foregroundColor(color)
+                .font(.system(size: size * 0.33, weight: .semibold))
+                .foregroundColor(DS.textSecondary)
         }
         .frame(width: size, height: size)
     }
 }
 
-// MARK: - Corner Radius Helper
+// MARK: - Corner radius helper (needed by other views)
 
 extension View {
     func cornerRadius(_ radius: CGFloat, corners: UIRectCorner) -> some View {
@@ -286,7 +279,6 @@ extension View {
 struct RoundedCorner: Shape {
     var radius: CGFloat = .infinity
     var corners: UIRectCorner = .allCorners
-
     func path(in rect: CGRect) -> Path {
         let path = UIBezierPath(
             roundedRect: rect,

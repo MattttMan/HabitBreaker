@@ -18,5 +18,11 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSMotionUsageDescription</key>
+	<string>HabitBreaker uses motion data to detect when you are driving so it can monitor the Driving &amp; Texting habit.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>HabitBreaker uses your location to detect driving speed for the Driving &amp; Texting habit.</string>
+	<key>NSUserNotificationsUsageDescription</key>
+	<string>HabitBreaker sends alerts when a habit breach is detected and your account is charged.</string>
 </dict>
 </plist>

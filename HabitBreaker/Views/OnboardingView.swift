@@ -2,49 +2,41 @@ import SwiftUI
 
 struct OnboardingView: View {
     @EnvironmentObject var appViewModel: AppViewModel
-    @State private var currentPage = 0
+    @State private var page = 0
     @State private var isSigningIn = false
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            DS.bg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                TabView(selection: $currentPage) {
-                    WelcomePage().tag(0)
-                    HowItWorksPage().tag(1)
-                    AccountabilityPage().tag(2)
+                // Pages
+                TabView(selection: $page) {
+                    OnboardPage1().tag(0)
+                    OnboardPage2().tag(1)
+                    OnboardPage3().tag(2)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .animation(.easeInOut, value: currentPage)
+                .animation(.easeInOut(duration: 0.35), value: page)
 
-                // Page Indicators
-                HStack(spacing: 8) {
+                // Page dots
+                HStack(spacing: 6) {
                     ForEach(0..<3) { i in
-                        Circle()
-                            .fill(i == currentPage ? Color.red : Color.gray.opacity(0.4))
-                            .frame(width: 8, height: 8)
-                            .animation(.easeInOut, value: currentPage)
+                        Capsule()
+                            .fill(i == page ? DS.textPrimary : DS.textTertiary)
+                            .frame(width: i == page ? 20 : 6, height: 6)
+                            .animation(.easeInOut(duration: 0.25), value: page)
                     }
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, DS.s24)
 
                 // CTA
-                VStack(spacing: 12) {
-                    if currentPage < 2 {
-                        Button {
-                            withAnimation { currentPage += 1 }
-                        } label: {
-                            Text("Continue")
-                                .font(.headline)
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 56)
-                                .background(Color.red)
-                                .cornerRadius(16)
+                VStack(spacing: DS.s12) {
+                    if page < 2 {
+                        PrimaryButton(title: "Continue") {
+                            withAnimation { page += 1 }
                         }
                     } else {
-                        // Sign in buttons
                         Button {
                             Task {
                                 isSigningIn = true
@@ -53,17 +45,23 @@ struct OnboardingView: View {
                                 isSigningIn = false
                             }
                         } label: {
-                            HStack {
-                                Image(systemName: "apple.logo")
-                                Text("Continue with Apple")
+                            HStack(spacing: DS.s8) {
+                                if isSigningIn {
+                                    ProgressView().tint(DS.bg).scaleEffect(0.8)
+                                } else {
+                                    Image(systemName: "apple.logo")
+                                        .font(.system(size: 17, weight: .medium))
+                                    Text("Continue with Apple")
+                                        .font(.system(size: 16, weight: .semibold))
+                                }
                             }
-                            .font(.headline)
-                            .foregroundColor(.black)
+                            .foregroundColor(DS.bg)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                            .background(Color.white)
-                            .cornerRadius(16)
+                            .frame(height: 52)
+                            .background(DS.textPrimary)
+                            .cornerRadius(DS.rLg)
                         }
+                        .disabled(isSigningIn)
 
                         Button {
                             Task {
@@ -73,153 +71,160 @@ struct OnboardingView: View {
                                 isSigningIn = false
                             }
                         } label: {
-                            HStack {
+                            HStack(spacing: DS.s8) {
                                 Image(systemName: "globe")
+                                    .font(.system(size: 16, weight: .medium))
                                 Text("Continue with Google")
+                                    .font(.system(size: 16, weight: .semibold))
                             }
-                            .font(.headline)
-                            .foregroundColor(.white)
+                            .foregroundColor(DS.textPrimary)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                            .background(Color.white.opacity(0.15))
-                            .cornerRadius(16)
-                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.3)))
+                            .frame(height: 52)
+                            .background(DS.surfaceHigh)
+                            .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
+                            .cornerRadius(DS.rLg)
                         }
+                        .disabled(isSigningIn)
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 40)
-                .overlay {
-                    if isSigningIn {
-                        ProgressView().tint(.white)
-                    }
-                }
+                .padding(.horizontal, DS.s24)
+                .padding(.bottom, DS.s48)
             }
         }
     }
 }
 
-// MARK: - Onboarding Pages
+// MARK: - Page 1: Hook
 
-struct WelcomePage: View {
+struct OnboardPage1: View {
     var body: some View {
-        VStack(spacing: 32) {
+        VStack(spacing: 0) {
             Spacer()
 
-            ZStack {
-                Circle()
-                    .fill(Color.red.opacity(0.15))
-                    .frame(width: 160, height: 160)
-                Image(systemName: "bolt.shield.fill")
-                    .font(.system(size: 72))
-                    .foregroundColor(.red)
-            }
+            VStack(alignment: .leading, spacing: DS.s24) {
+                // Mark / icon
+                Text("HB")
+                    .font(.system(size: 13, weight: .bold))
+                    .tracking(1.5)
+                    .foregroundColor(DS.bg)
+                    .frame(width: 40, height: 40)
+                    .background(DS.accent)
+                    .cornerRadius(DS.rSm)
 
-            VStack(spacing: 16) {
-                Text("HabitBreaker")
-                    .font(.system(size: 36, weight: .black))
-                    .foregroundColor(.white)
+                VStack(alignment: .leading, spacing: DS.s12) {
+                    Text("Break bad habits\nor pay the price.")
+                        .font(.system(size: 36, weight: .bold))
+                        .foregroundColor(DS.textPrimary)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Text("Your bad habits cost you money.\nAnd it goes to someone you hate.")
-                    .font(.title3)
-                    .foregroundColor(.gray)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
+                    Text("No willpower required. Just consequences.")
+                        .font(.system(size: 17))
+                        .foregroundColor(DS.textSecondary)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, DS.s32)
 
             Spacer()
         }
-        .padding(.horizontal, 32)
     }
 }
 
-struct HowItWorksPage: View {
-    let steps: [(icon: String, title: String, detail: String)] = [
-        ("slider.horizontal.3", "Choose Your Habits", "Pick from driving & texting, social media, late-night screen time, and more."),
-        ("dollarsign.circle.fill", "Set Your Stake", "Choose how much you lose per breach. Make it hurt."),
-        ("building.columns.fill", "Pick Your Enemy", "Select an organization you dislike to receive the money."),
-        ("eyes.inverse", "We Watch Automatically", "No manual logging. The app detects breaches in the background.")
+// MARK: - Page 2: How it works
+
+struct OnboardPage2: View {
+    let steps: [(String, String, String)] = [
+        ("1", "Choose your habits", "Driving while texting, social media, late-night screen time, and more."),
+        ("2", "Set the penalty", "Decide how much you lose each time you slip. Make it painful."),
+        ("3", "Pick your nemesis", "Choose an organization you dislike to receive the money automatically."),
+        ("4", "We watch for you", "Screen Time API detects breaches in the background. No logging required."),
     ]
 
     var body: some View {
-        VStack(spacing: 24) {
-            Text("How It Works")
-                .font(.system(size: 28, weight: .bold))
-                .foregroundColor(.white)
-                .padding(.top, 48)
+        VStack(alignment: .leading, spacing: DS.s32) {
+            Text("How it\nworks.")
+                .font(.system(size: 36, weight: .bold))
+                .foregroundColor(DS.textPrimary)
+                .lineSpacing(2)
+                .padding(.horizontal, DS.s32)
+                .padding(.top, DS.s48)
 
-            VStack(spacing: 16) {
-                ForEach(steps, id: \.title) { step in
-                    HStack(spacing: 16) {
-                        Image(systemName: step.icon)
-                            .font(.title2)
-                            .foregroundColor(.red)
-                            .frame(width: 44, height: 44)
-                            .background(Color.red.opacity(0.15))
-                            .cornerRadius(12)
+            VStack(spacing: DS.s4) {
+                ForEach(steps, id: \.0) { step in
+                    HStack(alignment: .top, spacing: DS.s16) {
+                        Text(step.0)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(DS.textTertiary)
+                            .frame(width: 20, alignment: .trailing)
+                            .padding(.top, 2)
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(step.title)
-                                .font(.headline)
-                                .foregroundColor(.white)
-                            Text(step.detail)
-                                .font(.caption)
-                                .foregroundColor(.gray)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(step.1)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(DS.textPrimary)
+                            Text(step.2)
+                                .font(.system(size: 13))
+                                .foregroundColor(DS.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        Spacer()
                     }
-                    .padding(16)
-                    .background(Color.white.opacity(0.05))
-                    .cornerRadius(16)
+                    .padding(.horizontal, DS.s32)
+                    .padding(.vertical, DS.s12)
                 }
             }
 
             Spacer()
         }
-        .padding(.horizontal, 24)
     }
 }
 
-struct AccountabilityPage: View {
+// MARK: - Page 3: Stakes
+
+struct OnboardPage3: View {
     var body: some View {
-        VStack(spacing: 32) {
+        VStack(alignment: .leading, spacing: DS.s24) {
             Spacer()
 
-            VStack(spacing: 16) {
-                Text("💀")
-                    .font(.system(size: 80))
+            VStack(alignment: .leading, spacing: DS.s16) {
+                Text("Real\nconsequences.")
+                    .font(.system(size: 36, weight: .bold))
+                    .foregroundColor(DS.textPrimary)
+                    .lineSpacing(2)
 
-                Text("Real Consequences.\nReal Change.")
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.center)
-
-                Text("When you break a habit, your card is automatically charged and the money goes directly to the organization you despise most.\n\nNo excuses. No exceptions.")
-                    .font(.body)
-                    .foregroundColor(.gray)
-                    .multilineTextAlignment(.center)
+                Text("When you break a habit, your card is charged automatically and the money goes directly to the organization you despise most.")
+                    .font(.system(size: 16))
+                    .foregroundColor(DS.textSecondary)
                     .lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            VStack(spacing: 8) {
-                HStack {
-                    Image(systemName: "lock.fill")
-                        .foregroundColor(.green)
-                    Text("Stripe-secured payments")
-                        .font(.caption)
-                        .foregroundColor(.gray)
-                }
-                HStack {
-                    Image(systemName: "eye.slash.fill")
-                        .foregroundColor(.blue)
-                    Text("Screen Time API — Apple-level privacy")
-                        .font(.caption)
-                        .foregroundColor(.gray)
-                }
+            VStack(spacing: DS.s8) {
+                FeatureRow(icon: "lock.fill",        text: "Stripe-secured payments")
+                FeatureRow(icon: "eye.slash",         text: "Apple Screen Time — on-device privacy")
+                FeatureRow(icon: "chart.bar",         text: "Public leaderboard")
             }
 
             Spacer()
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, DS.s32)
+    }
+}
+
+struct FeatureRow: View {
+    let icon: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: DS.s12) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(DS.textTertiary)
+                .frame(width: 18)
+            Text(text)
+                .font(.system(size: 14))
+                .foregroundColor(DS.textSecondary)
+            Spacer()
+        }
     }
 }

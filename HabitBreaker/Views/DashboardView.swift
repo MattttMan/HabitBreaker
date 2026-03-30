@@ -6,86 +6,112 @@ struct DashboardView: View {
     @StateObject private var screenTime = ScreenTimeService.shared
     @State private var showAddHabit = false
     @State private var selectedBreach: Breach?
-    @State private var showSimulateBreach = false
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 24) {
-                    // Screen Time permission banner (if not authorized)
-                    if screenTime.authorizationStatus != .authorized && !habitsVM.habits.isEmpty {
-                        PermissionBanner {
-                            Task { await screenTime.requestAuthorization() }
+            ZStack(alignment: .top) {
+                DS.bg.ignoresSafeArea()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: DS.s24) {
+
+                        // Permission banner (only shown if needed)
+                        if screenTime.authorizationStatus != .authorized && !habitsVM.habits.isEmpty {
+                            PermissionBanner {
+                                Task { await screenTime.requestAuthorization() }
+                            }
+                            .padding(.horizontal, DS.s16)
+                            .padding(.top, DS.s8)
                         }
-                    }
 
-                    // Stats Header
-                    StatsHeaderView(
-                        totalDonated: habitsVM.totalDonated,
-                        streak: habitsVM.currentStreak,
-                        activeHabits: habitsVM.habits.filter { $0.isActive }.count
-                    )
+                        // Stats strip
+                        StatsStripView(
+                            donated: habitsVM.totalDonated,
+                            streak: habitsVM.currentStreak,
+                            active: habitsVM.habits.filter(\.isActive).count
+                        )
+                        .padding(.horizontal, DS.s16)
+                        .padding(.top, DS.s8)
 
-                    // Active Habits
-                    if habitsVM.habits.isEmpty {
-                        EmptyHabitsView { showAddHabit = true }
-                    } else {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SectionHeader(title: "Active Habits", action: "Add", onAction: {
+                        // Habits section
+                        VStack(spacing: DS.s12) {
+                            DSectionHeader(title: "Active Habits", action: "Add") {
                                 showAddHabit = true
-                            })
+                            }
+                            .padding(.horizontal, DS.s16)
 
-                            ForEach(habitsVM.habits) { habit in
-                                HabitCardView(habit: habit, habitsVM: habitsVM)
+                            if habitsVM.habits.isEmpty {
+                                EmptyHabitsCard { showAddHabit = true }
+                                    .padding(.horizontal, DS.s16)
+                            } else {
+                                VStack(spacing: DS.s8) {
+                                    ForEach(habitsVM.habits) { habit in
+                                        HabitCardView(habit: habit, habitsVM: habitsVM)
+                                            .padding(.horizontal, DS.s16)
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    // Recent Breaches
-                    if !habitsVM.breaches.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SectionHeader(title: "Recent Breaches", action: nil)
+                        // Recent breaches section
+                        if !habitsVM.breaches.isEmpty {
+                            VStack(spacing: DS.s12) {
+                                DSectionHeader(title: "Recent Breaches")
+                                    .padding(.horizontal, DS.s16)
 
-                            ForEach(habitsVM.breaches.prefix(5)) { breach in
-                                BreachRowView(breach: breach)
-                                    .onTapGesture { selectedBreach = breach }
+                                VStack(spacing: 1) {
+                                    ForEach(habitsVM.breaches.prefix(5)) { breach in
+                                        BreachRowView(breach: breach)
+                                            .contentShape(Rectangle())
+                                            .onTapGesture { selectedBreach = breach }
+                                        if breach.id != habitsVM.breaches.prefix(5).last?.id {
+                                            HairlineDivider().padding(.horizontal, DS.s16)
+                                        }
+                                    }
+                                }
+                                .background(DS.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+                                .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
+                                .padding(.horizontal, DS.s16)
                             }
                         }
-                    }
 
-                    // Debug: Simulate Breach (only in DEBUG builds)
-                    #if DEBUG
-                    if !habitsVM.habits.isEmpty {
-                        SimulateBreachButton(habits: habitsVM.habits) {
-                            habitsVM.loadLocalData()
+                        // Simulate breach — DEBUG only
+                        #if DEBUG
+                        if !habitsVM.habits.isEmpty {
+                            SimulateBreachButton(habits: habitsVM.habits) {
+                                habitsVM.loadLocalData()
+                            }
+                            .padding(.horizontal, DS.s16)
                         }
+                        #endif
+
+                        Spacer(minLength: DS.s48)
                     }
-                    #endif
+                    .padding(.top, DS.s8)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 32)
             }
-            .background(Color.black)
             .navigationTitle("HabitBreaker")
             .navigationBarTitleDisplayMode(.large)
-            .toolbarColorScheme(.dark)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showAddHabit = true
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundColor(.red)
-                            .font(.title2)
+                        Image(systemName: "plus")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(DS.blue)
                     }
                 }
             }
             .sheet(isPresented: $showAddHabit) {
                 AddHabitView(habitsVM: habitsVM)
                     .onDisappear { habitsVM.loadLocalData() }
+                    .presentationBackground(DS.bg)
             }
-            .sheet(item: $selectedBreach) { breach in
-                BreachDetailView(breach: breach)
+            .sheet(item: $selectedBreach) {
+                BreachDetailView(breach: $0)
+                    .presentationBackground(DS.bg)
             }
         }
         .onAppear {
@@ -95,9 +121,52 @@ struct DashboardView: View {
                 Task { await habitsVM.fetchFromFirestore(userID: userID) }
             }
         }
-        // Refresh stats whenever a breach is processed
         .onReceive(NotificationCenter.default.publisher(for: .habitBreakerStatsDidChange)) { _ in
             habitsVM.loadLocalData()
+        }
+    }
+}
+
+// MARK: - Stats Strip
+
+struct StatsStripView: View {
+    let donated: Double
+    let streak: Int
+    let active: Int
+
+    var body: some View {
+        SurfaceCard {
+            HStack(spacing: 0) {
+                StatLabel(
+                    value: "$\(Int(donated))",
+                    label: "Donated",
+                    valueColor: donated > 0 ? DS.accent : DS.textPrimary
+                )
+                .frame(maxWidth: .infinity)
+
+                Rectangle()
+                    .fill(DS.border)
+                    .frame(width: 1, height: 32)
+
+                StatLabel(
+                    value: "\(streak)d",
+                    label: "Streak",
+                    valueColor: streak > 0 ? DS.green : DS.textPrimary
+                )
+                .frame(maxWidth: .infinity)
+
+                Rectangle()
+                    .fill(DS.border)
+                    .frame(width: 1, height: 32)
+
+                StatLabel(
+                    value: "\(active)",
+                    label: "Tracked",
+                    valueColor: DS.textPrimary
+                )
+                .frame(maxWidth: .infinity)
+            }
+            .padding(.vertical, DS.s20)
         }
     }
 }
@@ -108,292 +177,124 @@ struct PermissionBanner: View {
     let onGrant: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.shield.fill")
-                .foregroundColor(.orange)
-                .font(.title2)
+        HStack(spacing: DS.s12) {
+            Image(systemName: "shield.slash")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(DS.amber)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Screen Time access needed")
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white)
-                Text("Required to detect habit breaches automatically")
-                    .font(.caption)
-                    .foregroundColor(.gray)
-            }
+            Text("Screen Time access needed")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(DS.textSecondary)
+                .lineLimit(1)
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Button("Grant", action: onGrant)
-                .font(.caption.bold())
-                .foregroundColor(.black)
-                .padding(.horizontal, 10)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(DS.bg)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color.orange)
-                .cornerRadius(8)
+                .background(DS.amber)
+                .cornerRadius(DS.rSm)
         }
-        .padding(14)
-        .background(Color.orange.opacity(0.12))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.orange.opacity(0.3), lineWidth: 1))
-        .cornerRadius(14)
-    }
-}
-
-// MARK: - Simulate Breach (DEBUG only)
-
-#if DEBUG
-struct SimulateBreachButton: View {
-    let habits: [Habit]
-    let onComplete: () -> Void
-    @State private var isSimulating = false
-    @State private var showPicker = false
-    @State private var selectedHabit: Habit?
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Button {
-                showPicker = true
-            } label: {
-                HStack {
-                    Image(systemName: "bolt.fill")
-                    Text("Simulate Breach")
-                }
-                .font(.subheadline.bold())
-                .foregroundColor(.orange)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(Color.orange.opacity(0.12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.3)))
-                .cornerRadius(12)
-            }
-
-            Text("DEBUG BUILD ONLY")
-                .font(.caption2)
-                .foregroundColor(.gray.opacity(0.5))
-        }
-        .confirmationDialog("Simulate which habit breach?", isPresented: $showPicker, titleVisibility: .visible) {
-            ForEach(habits) { habit in
-                Button(habit.type.displayName) {
-                    simulate(habit: habit)
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .overlay {
-            if isSimulating {
-                ZStack {
-                    Color.black.opacity(0.6)
-                    VStack(spacing: 12) {
-                        ProgressView().tint(.orange)
-                        Text("Simulating breach…").foregroundColor(.white).font(.caption)
-                    }
-                    .padding(24)
-                    .background(Color.white.opacity(0.1))
-                    .cornerRadius(16)
-                }
-            }
-        }
-    }
-
-    private func simulate(habit: Habit) {
-        isSimulating = true
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
-        Task {
-            await HabitMonitorService.shared.handleBreach(
-                habitID: habit.id,
-                habitType: habit.type
-            )
-            isSimulating = false
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            onComplete()
-        }
-    }
-}
-#endif
-
-// MARK: - Stats Header
-
-struct StatsHeaderView: View {
-    let totalDonated: Double
-    let streak: Int
-    let activeHabits: Int
-
-    var body: some View {
-        HStack(spacing: 12) {
-            StatCard(
-                value: "$\(String(format: "%.0f", totalDonated))",
-                label: "Donated",
-                color: .red,
-                icon: "dollarsign.circle.fill"
-            )
-            StatCard(
-                value: "\(streak)d",
-                label: "Streak",
-                color: .orange,
-                icon: "flame.fill"
-            )
-            StatCard(
-                value: "\(activeHabits)",
-                label: "Tracked",
-                color: .blue,
-                icon: "eye.fill"
-            )
-        }
-        .padding(.top, 8)
-    }
-}
-
-struct StatCard: View {
-    let value: String
-    let label: String
-    let color: Color
-    let icon: String
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: icon)
-                .foregroundColor(color)
-                .font(.title3)
-            Text(value)
-                .font(.system(size: 22, weight: .bold))
-                .foregroundColor(.white)
-            Text(label)
-                .font(.caption2)
-                .foregroundColor(.gray)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .background(Color.white.opacity(0.07))
-        .cornerRadius(16)
+        .padding(DS.s12)
+        .background(DS.amber.opacity(0.08))
+        .overlay(RoundedRectangle(cornerRadius: DS.rMd).stroke(DS.amber.opacity(0.2), lineWidth: 1))
+        .cornerRadius(DS.rMd)
     }
 }
 
 // MARK: - Empty State
 
-struct EmptyHabitsView: View {
+struct EmptyHabitsCard: View {
     let onAdd: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "shield.slash.fill")
-                .font(.system(size: 56))
-                .foregroundColor(.gray.opacity(0.4))
+        SurfaceCard {
+            VStack(spacing: DS.s16) {
+                Image(systemName: "shield.slash")
+                    .font(.system(size: 32, weight: .light))
+                    .foregroundColor(DS.textTertiary)
+                    .padding(.top, DS.s24)
 
-            VStack(spacing: 8) {
-                Text("No habits tracked yet")
-                    .font(.headline)
-                    .foregroundColor(.white)
-                Text("Add your first habit and set a financial stake to start holding yourself accountable.")
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-                    .multilineTextAlignment(.center)
-            }
+                VStack(spacing: DS.s8) {
+                    Text("No habits tracked")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(DS.textPrimary)
 
-            Button(action: onAdd) {
-                Text("Add First Habit")
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .frame(height: 50)
-                    .frame(maxWidth: .infinity)
-                    .background(Color.red)
-                    .cornerRadius(14)
-            }
-        }
-        .padding(32)
-        .background(Color.white.opacity(0.05))
-        .cornerRadius(20)
-        .padding(.top, 20)
-    }
-}
+                    Text("Add your first habit and set a financial\nstake to hold yourself accountable.")
+                        .font(.system(size: 14))
+                        .foregroundColor(DS.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3)
+                }
 
-// MARK: - Section Header
-
-struct SectionHeader: View {
-    let title: String
-    let action: String?
-    var onAction: (() -> Void)?
-
-    init(title: String, action: String?, onAction: (() -> Void)? = nil) {
-        self.title = title
-        self.action = action
-        self.onAction = onAction
-    }
-
-    var body: some View {
-        HStack {
-            Text(title)
-                .font(.title3.bold())
-                .foregroundColor(.white)
-            Spacer()
-            if let actionTitle = action {
-                Button(actionTitle, action: onAction ?? {})
-                    .font(.subheadline)
-                    .foregroundColor(.red)
+                Button(action: onAdd) {
+                    Text("Add Habit")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(DS.blue)
+                        .cornerRadius(DS.rMd)
+                }
+                .padding(.horizontal, DS.s24)
+                .padding(.bottom, DS.s24)
             }
         }
     }
 }
 
-// MARK: - Breach Row
+// MARK: - Breach Row (flat, grouped style)
 
 struct BreachRowView: View {
     let breach: Breach
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: breach.habitType.systemImage)
-                .font(.title3)
-                .foregroundColor(Color(hex: breach.habitType.color))
-                .frame(width: 44, height: 44)
-                .background(Color(hex: breach.habitType.color).opacity(0.15))
-                .cornerRadius(12)
+        HStack(spacing: DS.s12) {
+            // Color dot
+            Circle()
+                .fill(DS.habitColor(breach.habitType))
+                .frame(width: 8, height: 8)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(breach.habitType.displayName)
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white)
-                Text("\(breach.detectedAt.formatted(.relative(presentation: .named))) • \(breach.organizationName)")
-                    .font(.caption)
-                    .foregroundColor(.gray)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(DS.textPrimary)
+
+                Text(breach.detectedAt.formatted(.relative(presentation: .named)))
+                    .font(.system(size: 12))
+                    .foregroundColor(DS.textSecondary)
             }
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 3) {
                 Text("-$\(String(format: "%.2f", breach.penaltyAmount))")
-                    .font(.subheadline.bold())
-                    .foregroundColor(.red)
-                StatusBadge(status: breach.paymentStatus)
+                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                    .foregroundColor(DS.accent)
+                    .monospacedDigit()
+
+                Text(breach.paymentStatus.rawValue)
+                    .font(.system(size: 11))
+                    .foregroundColor(statusColor(breach.paymentStatus))
             }
         }
-        .padding(12)
-        .background(Color.white.opacity(0.05))
-        .cornerRadius(14)
-    }
-}
-
-struct StatusBadge: View {
-    let status: Breach.PaymentStatus
-
-    var body: some View {
-        Text(status.rawValue.capitalized)
-            .font(.caption2.bold())
-            .foregroundColor(statusColor)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(statusColor.opacity(0.2))
-            .cornerRadius(6)
+        .padding(.horizontal, DS.s16)
+        .padding(.vertical, DS.s14)
     }
 
-    var statusColor: Color {
-        switch status {
-        case .pending: return .orange
-        case .charged: return .red
-        case .failed: return .gray
-        case .refunded: return .green
+    func statusColor(_ s: Breach.PaymentStatus) -> Color {
+        switch s {
+        case .charged: return DS.accent
+        case .pending: return DS.amber
+        case .failed:  return DS.textSecondary
+        case .refunded: return DS.green
         }
     }
 }
+
+// MARK: - Breach Detail
 
 struct BreachDetailView: View {
     let breach: Breach
@@ -402,44 +303,50 @@ struct BreachDetailView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
-                VStack(spacing: 24) {
-                    Image(systemName: breach.habitType.systemImage)
-                        .font(.system(size: 64))
-                        .foregroundColor(Color(hex: breach.habitType.color))
-                        .padding(24)
-                        .background(Color(hex: breach.habitType.color).opacity(0.15))
-                        .clipShape(Circle())
+                DS.bg.ignoresSafeArea()
+                VStack(spacing: DS.s24) {
+                    // Icon
+                    ZStack {
+                        Circle()
+                            .fill(DS.habitColor(breach.habitType).opacity(0.1))
+                            .frame(width: 72, height: 72)
+                        Image(systemName: breach.habitType.systemImage)
+                            .font(.system(size: 28, weight: .medium))
+                            .foregroundColor(DS.habitColor(breach.habitType))
+                    }
+                    .padding(.top, DS.s32)
 
-                    VStack(spacing: 8) {
-                        Text("Habit Broken")
-                            .font(.title2.bold())
-                            .foregroundColor(.white)
+                    VStack(spacing: DS.s4) {
                         Text(breach.habitType.displayName)
-                            .font(.title3)
-                            .foregroundColor(.gray)
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundColor(DS.textPrimary)
+                        Text("Habit Breach")
+                            .font(.system(size: 14))
+                            .foregroundColor(DS.textSecondary)
                     }
 
-                    VStack(spacing: 16) {
-                        DetailRow(label: "Penalty", value: "$\(String(format: "%.2f", breach.penaltyAmount))")
-                        DetailRow(label: "Donated to", value: breach.organizationName)
-                        DetailRow(label: "Date", value: breach.detectedAt.formatted())
-                        DetailRow(label: "Status", value: breach.paymentStatus.rawValue.capitalized)
+                    SurfaceCard {
+                        VStack(spacing: 0) {
+                            DetailRow(label: "Penalty", value: "$\(String(format: "%.2f", breach.penaltyAmount))")
+                            HairlineDivider()
+                            DetailRow(label: "Organization", value: breach.organizationName)
+                            HairlineDivider()
+                            DetailRow(label: "Date", value: breach.detectedAt.formatted(.dateTime.month().day().hour().minute()))
+                            HairlineDivider()
+                            DetailRow(label: "Status", value: breach.paymentStatus.rawValue.capitalized)
+                        }
                     }
-                    .padding()
-                    .background(Color.white.opacity(0.07))
-                    .cornerRadius(16)
+                    .padding(.horizontal, DS.s16)
 
                     Spacer()
                 }
-                .padding()
             }
             .navigationTitle("Breach Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
-                        .foregroundColor(.red)
+                        .foregroundColor(DS.blue)
                 }
             }
         }
@@ -453,25 +360,74 @@ struct DetailRow: View {
     var body: some View {
         HStack {
             Text(label)
-                .foregroundColor(.gray)
+                .font(.system(size: 14))
+                .foregroundColor(DS.textSecondary)
             Spacer()
             Text(value)
-                .foregroundColor(.white)
-                .bold()
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(DS.textPrimary)
+        }
+        .padding(.horizontal, DS.s16)
+        .padding(.vertical, DS.s14)
+    }
+}
+
+// MARK: - Simulate Breach (DEBUG only)
+
+#if DEBUG
+struct SimulateBreachButton: View {
+    let habits: [Habit]
+    let onComplete: () -> Void
+    @State private var isSimulating = false
+    @State private var showPicker = false
+
+    var body: some View {
+        VStack(spacing: DS.s4) {
+            Button {
+                showPicker = true
+            } label: {
+                HStack(spacing: DS.s8) {
+                    if isSimulating {
+                        ProgressView().tint(DS.textSecondary).scaleEffect(0.75)
+                    } else {
+                        Image(systemName: "bolt")
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    Text(isSimulating ? "Simulating…" : "Simulate Breach")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundColor(DS.textSecondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+                .background(DS.surfaceHigh)
+                .overlay(RoundedRectangle(cornerRadius: DS.rMd).stroke(DS.border, lineWidth: 1))
+                .cornerRadius(DS.rMd)
+            }
+            .disabled(isSimulating)
+
+            Text("DEBUG")
+                .font(.system(size: 9, weight: .semibold))
+                .tracking(1.2)
+                .foregroundColor(DS.textTertiary)
+        }
+        .confirmationDialog("Simulate which habit?", isPresented: $showPicker, titleVisibility: .visible) {
+            ForEach(habits) { habit in
+                Button(habit.type.displayName) { simulate(habit: habit) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func simulate(habit: Habit) {
+        isSimulating = true
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Task {
+            await HabitMonitorService.shared.handleBreach(habitID: habit.id, habitType: habit.type)
+            isSimulating = false
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            onComplete()
         }
     }
 }
+#endif
 
-// MARK: - Color Extension
-
-extension Color {
-    init(hex: String) {
-        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var int: UInt64 = 0
-        Scanner(string: hex).scanHexInt64(&int)
-        let r = Double((int & 0xFF0000) >> 16) / 255
-        let g = Double((int & 0x00FF00) >> 8) / 255
-        let b = Double(int & 0x0000FF) / 255
-        self.init(red: r, green: g, blue: b)
-    }
-}

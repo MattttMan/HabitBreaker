@@ -13,261 +13,243 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                DS.bg.ignoresSafeArea()
 
-                ScrollView {
-                    VStack(spacing: 24) {
-                        // Profile Header
-                        VStack(spacing: 12) {
-                            AvatarView(name: user?.displayName ?? "?", size: 80)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: DS.s32) {
 
-                            VStack(spacing: 4) {
-                                Text(user?.displayName ?? "Anonymous")
-                                    .font(.title2.bold())
-                                    .foregroundColor(.white)
+                        // Identity header
+                        VStack(spacing: DS.s16) {
+                            AvatarView(name: user?.displayName ?? "?", size: 64)
 
-                                Text("Member since \(user?.joinedAt.formatted(.dateTime.month().year()) ?? "—")")
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
+                            VStack(spacing: DS.s4) {
+                                Button {
+                                    newName = user?.displayName ?? ""
+                                    showEditName = true
+                                } label: {
+                                    HStack(spacing: DS.s6) {
+                                        Text(user?.displayName ?? "Anonymous")
+                                            .font(.system(size: 20, weight: .bold))
+                                            .foregroundColor(DS.textPrimary)
+                                        Image(systemName: "pencil")
+                                            .font(.system(size: 12))
+                                            .foregroundColor(DS.textTertiary)
+                                    }
+                                }
+
+                                if let joinDate = user?.joinedAt {
+                                    Text("Since \(joinDate.formatted(.dateTime.month(.wide).year()))")
+                                        .font(.system(size: 13))
+                                        .foregroundColor(DS.textTertiary)
+                                }
+                            }
+                        }
+                        .padding(.top, DS.s24)
+
+                        // Stats 2x2
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: DS.s8) {
+                            ProfileStatTile(
+                                value: "$\(String(format: "%.2f", user?.totalDonated ?? 0))",
+                                label: "Total donated"
+                            )
+                            ProfileStatTile(
+                                value: "\(user?.totalBreaches ?? 0)",
+                                label: "Total breaches"
+                            )
+                            ProfileStatTile(
+                                value: "\(habitsVM.currentStreak)d",
+                                label: "Current streak"
+                            )
+                            ProfileStatTile(
+                                value: "\(user?.longestStreak ?? 0)d",
+                                label: "Best streak"
+                            )
+                        }
+
+                        // Settings groups
+                        VStack(spacing: DS.s24) {
+                            SettingsGroup(title: "Payment") {
+                                SettingsRow(
+                                    label: user?.hasPaymentMethod == true ? "Card on file" : "Add payment method",
+                                    value: user?.hasPaymentMethod == true ? "Tap to update" : nil,
+                                    icon: "creditcard",
+                                    action: { showPaymentSetup = true }
+                                )
                             }
 
-                            Button("Edit Name") { showEditName = true }
-                                .font(.caption)
-                                .foregroundColor(.red)
-                        }
-                        .padding(.top, 16)
-
-                        // Stats
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                            ProfileStatCard(
-                                title: "Total Donated",
-                                value: "$\(String(format: "%.2f", user?.totalDonated ?? 0))",
-                                icon: "dollarsign.circle.fill",
-                                color: .red
-                            )
-                            ProfileStatCard(
-                                title: "Total Breaches",
-                                value: "\(user?.totalBreaches ?? 0)",
-                                icon: "exclamationmark.triangle.fill",
-                                color: .orange
-                            )
-                            ProfileStatCard(
-                                title: "Current Streak",
-                                value: "\(habitsVM.currentStreak) days",
-                                icon: "flame.fill",
-                                color: .yellow
-                            )
-                            ProfileStatCard(
-                                title: "Best Streak",
-                                value: "\(user?.longestStreak ?? 0) days",
-                                icon: "trophy.fill",
-                                color: .green
-                            )
-                        }
-
-                        // Settings Sections
-                        VStack(spacing: 1) {
-                            SectionTitle("Payment")
-
-                            SettingsItem(
-                                icon: "creditcard.fill",
-                                iconColor: .green,
-                                title: appViewModel.currentUser?.hasPaymentMethod == true
-                                    ? "Card ending in ****"
-                                    : "Add Payment Method",
-                                subtitle: appViewModel.currentUser?.hasPaymentMethod == true
-                                    ? "Tap to update"
-                                    : "Required for penalties",
-                                action: { showPaymentSetup = true }
-                            )
-                        }
-
-                        VStack(spacing: 1) {
-                            SectionTitle("Privacy")
-
-                            ToggleSettingsItem(
-                                icon: "chart.bar.fill",
-                                iconColor: .blue,
-                                title: "Show on Leaderboard",
-                                subtitle: "Your stats are visible publicly",
-                                isOn: .init(
-                                    get: { user?.isPublicOnLeaderboard ?? true },
-                                    set: { _ in Task { await appViewModel.toggleLeaderboardVisibility() } }
+                            SettingsGroup(title: "Privacy") {
+                                SettingsToggleRow(
+                                    label: "Show on leaderboard",
+                                    icon: "eye",
+                                    isOn: .init(
+                                        get: { user?.isPublicOnLeaderboard ?? true },
+                                        set: { _ in Task { await appViewModel.toggleLeaderboardVisibility() } }
+                                    )
                                 )
-                            )
+                            }
+
+                            SettingsGroup(title: "Account") {
+                                SettingsRow(
+                                    label: "Sign out",
+                                    value: nil,
+                                    icon: "rectangle.portrait.and.arrow.right",
+                                    isDestructive: true,
+                                    action: { showSignOutAlert = true }
+                                )
+                            }
                         }
 
-                        VStack(spacing: 1) {
-                            SectionTitle("Account")
-
-                            SettingsItem(
-                                icon: "arrow.right.square.fill",
-                                iconColor: .red,
-                                title: "Sign Out",
-                                subtitle: nil,
-                                action: { showSignOutAlert = true }
-                            )
-                        }
+                        Spacer(minLength: DS.s48)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 40)
+                    .padding(.horizontal, DS.s16)
                 }
             }
             .navigationTitle("Profile")
             .navigationBarTitleDisplayMode(.large)
-            .toolbarColorScheme(.dark)
         }
-        .onAppear {
+        .onAppear { habitsVM.loadLocalData() }
+        .onReceive(NotificationCenter.default.publisher(for: .habitBreakerStatsDidChange)) { _ in
             habitsVM.loadLocalData()
         }
-        .alert("Edit Name", isPresented: $showEditName) {
+        .alert("Edit name", isPresented: $showEditName) {
             TextField("Display name", text: $newName)
             Button("Save") {
+                guard !newName.isEmpty else { return }
                 Task { await appViewModel.updateDisplayName(newName) }
             }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This name appears on the leaderboard.")
         }
-        .alert("Sign Out?", isPresented: $showSignOutAlert) {
-            Button("Sign Out", role: .destructive) {
-                appViewModel.signOut()
-            }
+        .alert("Sign out?", isPresented: $showSignOutAlert) {
+            Button("Sign out", role: .destructive) { appViewModel.signOut() }
             Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $showPaymentSetup) {
             PaymentSetupView()
+                .environmentObject(appViewModel)
+                .presentationBackground(DS.bg)
         }
     }
 }
 
-// MARK: - Profile Stat Card
+// MARK: - Profile Stat Tile
 
-struct ProfileStatCard: View {
-    let title: String
+struct ProfileStatTile: View {
     let value: String
-    let icon: String
-    let color: Color
+    let label: String
 
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.title2)
-                .foregroundColor(color)
-
+        VStack(spacing: DS.s4) {
             Text(value)
-                .font(.title3.bold())
-                .foregroundColor(.white)
+                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                .foregroundColor(DS.textPrimary)
+                .monospacedDigit()
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
 
-            Text(title)
-                .font(.caption)
-                .foregroundColor(.gray)
-                .multilineTextAlignment(.center)
+            Text(label.uppercased())
+                .font(.system(size: 9, weight: .semibold))
+                .tracking(0.6)
+                .foregroundColor(DS.textTertiary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
-        .background(Color.white.opacity(0.07))
-        .cornerRadius(16)
+        .padding(.vertical, DS.s20)
+        .background(DS.surface)
+        .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+        .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
     }
 }
 
-// MARK: - Settings Item
+// MARK: - Settings Group
 
-struct SectionTitle: View {
+struct SettingsGroup<Content: View>: View {
     let title: String
-    init(_ title: String) { self.title = title }
+    @ViewBuilder let content: Content
 
     var body: some View {
-        Text(title)
-            .font(.footnote.bold())
-            .foregroundColor(.gray)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
-            .padding(.bottom, 4)
+        VStack(alignment: .leading, spacing: DS.s8) {
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.8)
+                .foregroundColor(DS.textTertiary)
+                .padding(.leading, DS.s4)
+
+            VStack(spacing: 0) {
+                content
+            }
+            .background(DS.surface)
+            .clipShape(RoundedRectangle(cornerRadius: DS.rLg))
+            .overlay(RoundedRectangle(cornerRadius: DS.rLg).stroke(DS.border, lineWidth: 1))
+        }
     }
 }
 
-struct SettingsItem: View {
+struct SettingsRow: View {
+    let label: String
+    let value: String?
     let icon: String
-    let iconColor: Color
-    let title: String
-    let subtitle: String?
+    var isDestructive: Bool = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(spacing: DS.s12) {
                 Image(systemName: icon)
-                    .font(.title3)
-                    .foregroundColor(iconColor)
-                    .frame(width: 36, height: 36)
-                    .background(iconColor.opacity(0.15))
-                    .cornerRadius(10)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(isDestructive ? DS.accent : DS.textSecondary)
+                    .frame(width: 20)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.subheadline)
-                        .foregroundColor(.white)
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundColor(.gray)
-                    }
-                }
+                Text(label)
+                    .font(.system(size: 15))
+                    .foregroundColor(isDestructive ? DS.accent : DS.textPrimary)
 
                 Spacer()
 
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundColor(.gray.opacity(0.5))
+                if let val = value {
+                    Text(val)
+                        .font(.system(size: 14))
+                        .foregroundColor(DS.textTertiary)
+                }
+
+                if !isDestructive {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(DS.textTertiary)
+                }
             }
-            .padding(14)
-            .background(Color.white.opacity(0.06))
-            .cornerRadius(14)
+            .padding(.horizontal, DS.s16)
+            .padding(.vertical, DS.s16)
         }
     }
 }
 
-struct ToggleSettingsItem: View {
+struct SettingsToggleRow: View {
+    let label: String
     let icon: String
-    let iconColor: Color
-    let title: String
-    let subtitle: String?
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: DS.s12) {
             Image(systemName: icon)
-                .font(.title3)
-                .foregroundColor(iconColor)
-                .frame(width: 36, height: 36)
-                .background(iconColor.opacity(0.15))
-                .cornerRadius(10)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(DS.textSecondary)
+                .frame(width: 20)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundColor(.white)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundColor(.gray)
-                }
-            }
+            Text(label)
+                .font(.system(size: 15))
+                .foregroundColor(DS.textPrimary)
 
             Spacer()
 
             Toggle("", isOn: $isOn)
                 .labelsHidden()
-                .tint(.red)
+                .tint(DS.blue)
         }
-        .padding(14)
-        .background(Color.white.opacity(0.06))
-        .cornerRadius(14)
+        .padding(.horizontal, DS.s16)
+        .padding(.vertical, DS.s14)
     }
 }
 
-// MARK: - Payment Setup View
+// MARK: - Payment Setup Sheet
 
 struct PaymentSetupView: View {
     @EnvironmentObject var appViewModel: AppViewModel
@@ -278,74 +260,68 @@ struct PaymentSetupView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                DS.bg.ignoresSafeArea()
 
-                VStack(spacing: 32) {
+                VStack(spacing: DS.s32) {
                     Spacer()
 
-                    Image(systemName: "creditcard.fill")
-                        .font(.system(size: 64))
-                        .foregroundColor(isSuccess ? .green : .red)
+                    VStack(spacing: DS.s24) {
+                        // Icon
+                        ZStack {
+                            Circle()
+                                .fill(isSuccess ? DS.green.opacity(0.1) : DS.accent.opacity(0.1))
+                                .frame(width: 72, height: 72)
+                            Image(systemName: isSuccess ? "checkmark" : "creditcard")
+                                .font(.system(size: 24, weight: .medium))
+                                .foregroundColor(isSuccess ? DS.green : DS.accent)
+                        }
 
-                    VStack(spacing: 8) {
-                        Text(isSuccess ? "Card Added!" : "Add Payment Method")
-                            .font(.title2.bold())
-                            .foregroundColor(.white)
-                        Text(isSuccess
-                            ? "Your card is ready. Penalties will be charged automatically."
-                            : "Your card will only be charged when you break a habit. Powered by Stripe."
-                        )
-                        .font(.subheadline)
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
+                        VStack(spacing: DS.s8) {
+                            Text(isSuccess ? "Card added" : "Add payment method")
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundColor(DS.textPrimary)
+
+                            Text(isSuccess
+                                ? "Penalties will be charged automatically when a habit is broken."
+                                : "Your card is only charged when you break a habit. Powered by Stripe."
+                            )
+                            .font(.system(size: 15))
+                            .foregroundColor(DS.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(3)
+                            .padding(.horizontal, DS.s16)
+                        }
                     }
 
                     if !isSuccess {
-                        Button {
+                        PrimaryButton(title: "Add Card Securely", isLoading: isLoading) {
                             Task {
                                 isLoading = true
-                                let success = (try? await PaymentService.shared.setupPaymentMethod(
+                                let ok = (try? await PaymentService.shared.setupPaymentMethod(
                                     customerID: appViewModel.currentUser?.stripeCustomerID ?? ""
                                 )) ?? false
                                 isLoading = false
-                                if success {
-                                    // Fix: actually update and persist the user state
+                                if ok {
                                     appViewModel.updatePaymentMethod(hasPaymentMethod: true)
                                     isSuccess = true
                                 }
                             }
-                        } label: {
-                            HStack {
-                                if isLoading {
-                                    ProgressView().tint(.white)
-                                } else {
-                                    Image(systemName: "lock.fill")
-                                    Text("Add Card Securely")
-                                }
-                            }
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                            .background(Color.red)
-                            .cornerRadius(16)
                         }
-                        .disabled(isLoading)
-                        .padding(.horizontal, 24)
+                        .padding(.horizontal, DS.s24)
                     }
 
                     Spacer()
                 }
             }
-            .navigationTitle("Payment")
+            .navigationTitle(isSuccess ? "" : "Payment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(isSuccess ? "Done" : "Cancel") { dismiss() }
-                        .foregroundColor(.red)
+                        .foregroundColor(DS.blue)
                 }
             }
         }
     }
 }
+
